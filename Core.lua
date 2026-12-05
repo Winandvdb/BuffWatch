@@ -21,7 +21,11 @@ ns.DEFAULTS = {
     showMissing    = true,  -- show a bar for buffs that are missing
     onlyWhenNeeded = true,  -- hide bars of buffs that are fine
     sleepTimer     = true,
+    realWarn       = true,  -- Tarnished Undermine Real: left in the loot, or a boss that drops it not looted
+    transmuteWarn  = "all", -- alchemy transmute off cooldown: "all" / "arcanite" / "off"
     clickable      = true,  -- click a bar to cast / use / apply what it's missing (out of combat)
+    whisperMode    = "click", -- whisper the giver of a missing group buff: "click" / "readycheck" (click + ready checks) / "off"
+    whisperText    = "Hi! Could I have %s, please? Thanks!", -- %s = the buffs asked for
     locked        = true,  -- unlocked = all bars shown so the frame can be placed
     scale          = 1,
     width          = 230,
@@ -188,7 +192,23 @@ ns.CatOn = CatOn
 -- (and right away on roster / online-status changes, see ns.ResetGivers)
 -- giverCache: the whole group; partyCache: only your party (in a raid: your
 -- raid group), for buffs that only reach the caster's party (paladin auras).
+-- giverNames / partyNames: class -> names of those members (to whisper them).
 local giverCache, partyCache, giverAt = {}, {}, -10
+local giverNames, partyNames = {}, {}
+
+-- A member's name to whisper ("Name" or "Name-Realm"), or nil if unreadable.
+local function WhisperName(u)
+    if not GetUnitName then return nil end
+    local ok, name = pcall(GetUnitName, u, true)
+    if not ok or not Readable(name) or type(name) ~= "string" or name == "" then return nil end
+    if UNKNOWNOBJECT and name == UNKNOWNOBJECT then return nil end
+    return name
+end
+
+local function AddName(t, class, name)
+    t[class] = t[class] or {}
+    table.insert(t[class], name)
+end
 
 -- A raid member's group number (1-8), or nil if it can't be read.
 local function RaidSubgroup(i)
@@ -204,6 +224,8 @@ local function GiverPresent(class, partyOnly)
         giverAt = now
         wipe(giverCache)
         wipe(partyCache)
+        wipe(giverNames)
+        wipe(partyNames)
         local n = Num(GetNumGroupMembers and GetNumGroupMembers()) or 0
         local raid = IsInRaid and IsInRaid()
         if not Readable(raid) then raid = false end
@@ -227,7 +249,18 @@ local function GiverPresent(class, partyOnly)
                     if Readable(c) and c then
                         giverCache[c] = true
                         local sub = raid and RaidSubgroup(i)
-                        if not raid or not mySub or not sub or sub == mySub then partyCache[c] = true end
+                        local inParty = not raid or not mySub or not sub or sub == mySub
+                        if inParty then partyCache[c] = true end
+                        -- (names for whispers: not you, not dead)
+                        local me = UnitIsUnit(u, "player")
+                        local dead = UnitIsDeadOrGhost(u)
+                        if not (Readable(me) and me) and not (Readable(dead) and dead) then
+                            local name = WhisperName(u)
+                            if name then
+                                AddName(giverNames, c, name)
+                                if inParty then AddName(partyNames, c, name) end
+                            end
+                        end
                     else
                         unknown = true -- (just joined: class not loaded yet)
                     end
@@ -240,6 +273,82 @@ local function GiverPresent(class, partyOnly)
     return (partyOnly and partyCache or giverCache)[class] == true
 end
 function ns.ResetGivers() giverAt = -10 end
+
+-- The group members who could give you this group buff (empty for your own
+-- class's buffs: you cast those yourself).
+local function GiversOf(cat)
+    if not cat.giver or cat.giver == playerClass then return {} end
+    GiverPresent(cat.giver, cat.giverParty) -- (refreshes the lists when they're old)
+    return (cat.giverParty and partyNames or giverNames)[cat.giver] or {}
+end
+
+---------------------------------------------------------------------------
+-- Whispers: ask the priest / mage / druid / paladin in your group for a
+-- buff you're missing (or that runs out soon). By a click on its bar, and
+-- optionally by itself on a ready check. One whisper per person, naming
+-- everything you'd like from them.
+---------------------------------------------------------------------------
+local whisperedAt = {} -- name -> GetTime() of the last whisper
+local WHISPER_GAP_CLICK, WHISPER_GAP_AUTO = 5, 60 -- seconds before the same person is whispered again
+
+local function JoinAnd(list)
+    if #list <= 1 then return list[1] or "" end
+    return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+end
+
+local function WhisperText(asks)
+    local text = db.whisperText
+    if type(text) ~= "string" or text == "" then text = ns.DEFAULTS.whisperText end
+    local what = JoinAnd(asks)
+    if text:find("%s", 1, true) then
+        return (text:gsub("%%s", function() return what end))
+    end
+    return text .. " (" .. what .. ")"
+end
+
+-- cats: the groups to ask for. Returns the names whispered.
+local function SendWhispers(cats, auto)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send then return {} end
+    local asks, order = {}, {}
+    for _, cat in ipairs(cats) do
+        for _, name in ipairs(GiversOf(cat)) do
+            if not asks[name] then
+                asks[name] = {}
+                order[#order + 1] = name
+            end
+            table.insert(asks[name], cat.ask or cat.label)
+        end
+    end
+    local now, gap, sent = GetTime(), auto and WHISPER_GAP_AUTO or WHISPER_GAP_CLICK, {}
+    for _, name in ipairs(order) do
+        if not whisperedAt[name] or now - whisperedAt[name] >= gap then
+            local ok, err = pcall(send, WhisperText(asks[name]), "WHISPER", nil, name)
+            if ok then
+                whisperedAt[name] = now
+                sent[#sent + 1] = name
+            else
+                Print("|cffff5555could not whisper " .. name .. ":|r " .. tostring(err))
+            end
+        end
+    end
+    return sent
+end
+
+-- The click on a group buff's bar: whisper whoever can give it.
+local function WhisperAction(cat)
+    if db.whisperMode == "off" then return nil end
+    local names = GiversOf(cat)
+    if #names == 0 then return nil end
+    local who = #names <= 3 and JoinAnd(names) or string.format("the %d %ss", #names,
+        (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cat.giver] or cat.giver):lower())
+    return { type = "none", value = "whisper:" .. cat.key,
+             tip = string.format("Click to whisper %s for %s", who, cat.ask or cat.label),
+             onClick = function()
+                 local sent = SendWhispers({ cat }, false)
+                 if #sent == 0 then Print("already asked just now.") end
+             end }
+end
 
 -- Is the buff worth reporting as missing right now?
 local function MissingCounts(cat)
@@ -923,6 +1032,22 @@ local function ReportGroupCheck(withLow)
     local missing, low = MissingList(withLow and 600 or nil, false)
     if #missing > 0 then ns.Warn("Missing: " .. table.concat(missing, ", ")) end
     if #low > 0 then Print("running low: " .. table.concat(low, ", ")) end
+    if withLow and db.whisperMode == "readycheck" then
+        -- ask the givers for what's missing or runs out within 10 minutes
+        local ctx, now, cats = GetContext(), GetTime(), {}
+        for _, cat in ipairs(ns.CATEGORIES) do
+            if cat.giver and cat.giver ~= playerClass and not cat.noWhisper and cat.warn ~= false
+                and CatOn(cat, ctx) and MissingCounts(cat) then
+                local s = state[cat.key]
+                local rem = Remaining(s, now)
+                if not s.has or (rem and rem <= 600) then cats[#cats + 1] = cat end
+            end
+        end
+        if #cats > 0 then
+            local sent = SendWhispers(cats, true)
+            if #sent > 0 then Print("whispered " .. JoinAnd(sent) .. " for buffs.") end
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1347,6 +1472,14 @@ local function BuffAction(cat, s)
                  tip = (cat.equip and "Click to equip " or "Click to use ") .. name }
     end
     if cat.items then return nil end -- (an item group without the item: nothing to click)
+    -- someone else's buff (Fortitude from a priest ...): whisper them for it
+    if cat.giver and cat.giver ~= playerClass then
+        if cat.noWhisper then return nil end
+        -- (only when it's missing or running low: not for a buff that's fine)
+        local rem = Remaining(s, GetTime())
+        if s.has and not (rem and rem <= WarnSecFor(s, db.warnMin * 60)) then return nil end
+        return WhisperAction(cat)
+    end
     -- your own spells only: self buffs, and group buffs of your own class
     if not (cat.self or (cat.giver and cat.giver == playerClass)) then return nil end
     -- the one you had last (this session, else remembered from before), if it's your spell
@@ -1401,9 +1534,13 @@ local function BarTip(self)
     GameTooltip:Show()
 end
 
-local function BarClicked(self, button)
+local function BarClicked(self, button, down)
     if button == "RightButton" and IsAltKeyDown() and self.hideKey and ns.HideGroup then
         ns.HideGroup(self.hideKey)
+    elseif button == "LeftButton" and not down and self.onClick then
+        -- (extra work for a click, after the secure action: e.g. making a transmute)
+        local ok, err = pcall(self.onClick)
+        if not ok then Print("|cffff5555error:|r " .. tostring(err)) end
     end
 end
 
@@ -1433,7 +1570,7 @@ local function SetAction(b, a)
     b:SetAttribute("item1", nil)
     b:SetAttribute("macrotext1", nil)
     b:SetAttribute("unit1", nil)
-    b:SetAttribute("type1", a.type)
+    b:SetAttribute("type1", a.type ~= "none" and a.type or nil) -- ("none": only a.onClick)
     if a.type == "spell" then
         b:SetAttribute("spell1", a.value)
         b:SetAttribute("unit1", "player")
@@ -1454,7 +1591,7 @@ local function UpdateActionButtons(entries, preview)
         if a and rows[i] then
             local b = GetActionButton(i)
             SetAction(b, a)
-            b.tipTitle, b.tipText, b.hideKey = e.label, a.tip, e.key
+            b.tipTitle, b.tipText, b.hideKey, b.onClick = e.label, a.tip, e.key, a.onClick
             b:SetFrameStrata(BW:GetFrameStrata())
             b:SetFrameLevel(rows[i]:GetFrameLevel() + 10)
             b:ClearAllPoints()
@@ -1596,6 +1733,10 @@ local function BuildEntries(now, warnSec, preview)
         end
         for i = first, #entries do entries[i].key = cat.key end
     end
+    -- transmutes that are off cooldown: a bar until you transmute again
+    if ns.Transmutes then
+        for _, e in ipairs(ns.Transmutes.Entries()) do entries[#entries + 1] = e end
+    end
 
     table.sort(entries, function(a, b)
         if a.sort ~= b.sort then return a.sort < b.sort end
@@ -1720,10 +1861,18 @@ function ns.IsTest() return testMode end
 -- /bsent undo puts the last one back.
 local lastHidden
 function ns.HideGroup(key)
+    -- (a transmute bar: only the transmute(s) on that bar are hidden)
+    if key:find("^transmute:") then
+        local names = ns.Transmutes.Hide(key, true)
+        lastHidden = { transmute = key, label = names }
+        ns.Update()
+        Print(string.format("%s hidden (no bar or warning). |cffffff00/bsent undo|r brings it back, |cffffff00/bsent transmutes show|r shows every hidden transmute again.", names))
+        return
+    end
     local cat = ns.CATEGORY_BY_KEY[key]
     local k = "mode_" .. key
     if not cat or db[k] == "off" then return end
-    lastHidden = { key = key, mode = db[k] }
+    lastHidden = { option = k, value = db[k], label = cat.label }
     ns.SetOption(k, "off")
     Print(string.format("%s hidden (When to track: Off). |cffffff00/bsent undo|r brings it back, or change it in Esc > Options > AddOns > Buff Sentinel > Buff list.", cat.label))
 end
@@ -1735,8 +1884,13 @@ function ns.UndoHide()
     end
     local h = lastHidden
     lastHidden = nil
-    ns.SetOption("mode_" .. h.key, h.mode)
-    Print(string.format("%s is tracked again.", ns.CATEGORY_BY_KEY[h.key].label))
+    if h.transmute then
+        ns.Transmutes.Hide(h.transmute, false)
+        ns.Update()
+    else
+        ns.SetOption(h.option, h.value)
+    end
+    Print(string.format("%s is on again.", h.label))
 end
 
 -- Added names (strings) and spell IDs (numbers) live in g.extra[key].
@@ -1824,6 +1978,8 @@ function ns.Status()
     Print(string.format("sleep: %s (resting: %s), first stack after %s, then every %s",
         sleep and ("asleep " .. FormatTime(now - sleep.start)) or "not sleeping", tostring(IsResting_()),
         g.sleepFirst and FormatTime(g.sleepFirst) or "?", g.sleepInterval and FormatTime(g.sleepInterval) or "?"))
+    if ns.Transmutes then ns.Transmutes.Report(true) end
+    if ns.Reals then ns.Reals.Report() end
 end
 
 function ns.WeaponsDebug() W.Debug() end
@@ -1854,6 +2010,9 @@ local function InitDB()
     db.scale = math.max(0.5, math.min(2, tonumber(db.scale) or 1))
     db.width = math.max(140, math.min(400, tonumber(db.width) or 230))
     db.warnMin = math.max(1, math.min(30, tonumber(db.warnMin) or 3))
+    if db.whisperMode ~= "click" and db.whisperMode ~= "readycheck" and db.whisperMode ~= "off" then
+        db.whisperMode = ns.DEFAULTS.whisperMode
+    end
     -- defaults that changed since this character's settings were saved: a group
     -- still on its old default moves to the new one (your own choices stay)
     local ver = isNew and ns.DEFAULTS_VERSION or (tonumber(db.defaultsVersion) or 1)
@@ -1878,11 +2037,14 @@ end
 
 function ns.ResetSettings()
     -- (in place: the options panel is bound to these tables)
-    local buffOn = db.buffOn
+    local buffOn, transmutes, transmuteKnown, realsToday = db.buffOn, db.transmutes, db.transmuteKnown, db.realsToday
     for k in pairs(db) do db[k] = nil end
     for k, v in pairs(ns.DEFAULTS) do db[k] = (type(v) == "table") and { unpack(v) } or v end
     wipe(buffOn)
     db.buffOn = buffOn
+    db.transmutes, db.transmuteKnown = transmutes or {}, transmuteKnown or {}
+    db.transmuteHidden = {} -- (hidden transmutes are a setting: shown again)
+    db.realsToday = realsToday or {} -- (what you looted today isn't a setting: kept)
     db.defaultsVersion = ns.DEFAULTS_VERSION
     ns.RebuildTracked()
 end
@@ -1928,6 +2090,8 @@ local function OnEvent(self, event, arg1, arg2, arg3)
         LoadBagSpell()
         ns.RebuildTracked()
         BuildUI()
+        if ns.Transmutes then ns.Transmutes.Init() end
+        if ns.Reals then ns.Reals.Init() end
         if ns.CreateOptions then ns.CreateOptions() end
 
         if self.RegisterUnitEvent then

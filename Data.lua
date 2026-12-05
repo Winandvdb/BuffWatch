@@ -90,6 +90,8 @@ ns.MANA_CLASSES = { PRIEST = true, MAGE = true, WARLOCK = true, DRUID = true, PA
 --               that class is in your group (or you are that class)
 --   giverParty - with giver: the giver must be in your party (in a raid:
 --               your raid group), e.g. paladin auras
+--   ask       - with giver: what a whisper to the giver asks for
+--   noWhisper - with giver: never whisper the giver for it
 --   manaOnly  - only for classes that use mana
 --   item / items - only tracked while you carry (one of) these item(s)
 --   instances - only in these instances (instance IDs); empty = every one.
@@ -175,29 +177,30 @@ ns.CATEGORIES = {
       names = { "Spirit of Zanza", "Swiftness of Zanza", "Sheen of Zanza" } },
 
     -- Group buffs from other players ----------------------------------------
-    { key = "fort", label = "Fortitude", mode = "instances", giver = "PRIEST",
+    -- (ask: how a whisper asks for it, "Could I have <ask>, please?")
+    { key = "fort", label = "Fortitude", mode = "instances", giver = "PRIEST", ask = "Fortitude",
       icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
       tip = "Power Word / Prayer of Fortitude. Only reported missing when a priest is in your group (or you are one).",
       names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
 
-    { key = "motw", label = "Mark of the Wild", mode = "instances", giver = "DRUID",
+    { key = "motw", label = "Mark of the Wild", mode = "instances", giver = "DRUID", ask = "Mark of the Wild",
       icon = "Interface\\Icons\\Spell_Nature_Regeneration",
       tip = "Mark / Gift of the Wild. Only reported missing when a druid is in your group (or you are one).",
       names = { "Mark of the Wild", "Gift of the Wild" } },
 
-    { key = "int", label = "Arcane Intellect", mode = "instances", giver = "MAGE", manaOnly = true,
+    { key = "int", label = "Arcane Intellect", mode = "instances", giver = "MAGE", manaOnly = true, ask = "Arcane Intellect",
       icon = "Interface\\Icons\\Spell_Holy_MagicalSentry",
       tip = "Arcane Intellect / Brilliance. Mana users only; only reported missing when a mage is in your group (or you are one).",
       names = { "Arcane Intellect", "Arcane Brilliance" } },
 
-    { key = "blessing", label = "Paladin blessing", mode = "instances", giver = "PALADIN",
+    { key = "blessing", label = "Paladin blessing", mode = "instances", giver = "PALADIN", ask = "a blessing",
       icon = "Interface\\Icons\\Spell_Magic_GreaterBlessingofKings",
       tip = "Any (Greater) Blessing. Only reported missing when a paladin is in your group (or you are one).",
       names = { "Blessing of Kings", "Greater Blessing of Kings", "Blessing of Might", "Greater Blessing of Might",
                 "Blessing of Wisdom", "Greater Blessing of Wisdom", "Blessing of Salvation", "Greater Blessing of Salvation",
                 "Blessing of Light", "Greater Blessing of Light", "Blessing of Sanctuary", "Greater Blessing of Sanctuary" } },
 
-    { key = "paladinaura", label = "Paladin aura", mode = "instances", giver = "PALADIN", giverParty = true,
+    { key = "paladinaura", label = "Paladin aura", mode = "instances", giver = "PALADIN", giverParty = true, noWhisper = true,
       warn = false, -- (drops whenever you leave the paladin's range: bar only, no worn-off warnings)
       icon = "Interface\\Icons\\Spell_Holy_DevotionAura",
       tip = "Any paladin aura. Auras only reach the paladin's own party, so it's only reported missing when a paladin is in your party (in a raid: your raid group), or you are one.",

@@ -1,5 +1,23 @@
 # Buff Sentinel
 
+## 1.5.0
+- Tarnished Undermine Real: a warning when a loot window closes with a Real still in it, and a reminder 15 seconds
+  after killing a boss that can drop one (Sunken Temple, BRD, LBRS, UBRS, Scholomance, Stratholme) if you haven't
+  looted it. Bosses you've had a Real from today are skipped until the daily reset (one per boss per day);
+  `/bsent status` lists them. Option "Undermine Real loot reminder".
+- Whisper for buffs: click a missing or low Fortitude / Mark of the Wild / Arcane Intellect / blessing bar to
+  whisper the priest, druid, mage or paladin in your group for it. Option "Whisper for missing buffs" (When you
+  click its bar / Click + on ready checks / Off) and `/bsent whisper` to change when, or the text.
+- Transmute cooldowns: a warning when a transmute (Arcanite, Iron to Gold, Mithril to Truesilver, the elemental
+  ones) is off cooldown again, at login and while playing (held during combat). Remembered per character once you
+  cast it; the cooldown keeps running while you're offline. Option "Transmute ready warning" (All transmutes / Only
+  Transmute: Arcanite / Off) and `/bsent transmutes`.
+  Only your own transmutes are listed (cast once, seen in your Alchemy window, or known as a spell); ones that
+  share a cooldown are shown as one line. Cooldowns from before the game started are read correctly.
+  A ready transmute also gets a bar ("Transmute: Arcanite - ready") that stays until you transmute again. Click it
+  (out of combat) to open the transmute in Alchemy; click again to make it. Alt+Right-click it to hide only that transmute (`/bsent undo` or `/bsent transmutes show`
+  brings it back).
+
 ## 1.4.0
 - Alt+Right-click a bar to hide it: its group is no longer tracked (When to track: Off). `/bsent undo` brings
   the last one back.

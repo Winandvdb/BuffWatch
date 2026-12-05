@@ -28,8 +28,26 @@ Inner Fire, Aspects, tracking, your class's blessing or Fortitude), the sleeping
 Arcane Censer are used, the Argent Dawn Commission is equipped, and the poison or oil that was on a weapon is put
 back on (if it's in your bags). Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable.
 
+**Whisper for buffs**: click a missing (or low) Fortitude, Mark of the Wild, Arcane Intellect or blessing bar to
+whisper the priest, druid, mage or paladin in your group: "Hi! Could I have Fortitude, please? Thanks!" (one
+whisper per person, naming everything you'd like from them). Option "Whisper for missing buffs": when you click
+its bar, click + on ready checks (also whispers by itself when a ready check starts, the same person at most once a
+minute), or Off. `/bsent whisper <text>` changes the text (`%s` = the buffs).
+
 **Alt+Right-click a bar to hide it**: that group is no longer tracked (When to track: Off). `/bsent undo` brings the
 last one back, or turn it on again in the Buff list.
+
+**Tarnished Undermine Real**: a warning when a loot window closes with a Real still in it (bags full?), and a
+reminder 15 seconds after you kill a boss that can drop one if you haven't looted its corpse yet ("Loot Baron
+Rivendare: it can drop a Tarnished Undermine Real!"), held until you're out of combat. You get one Real per boss per
+day: a boss you've had one from today gets no reminder until the daily reset (`/bsent status` lists them). Option
+"Undermine Real loot reminder".
+
+**Transmutes**: alchemists get a warning when a transmute is off cooldown again ("Transmute: Arcanite is off
+cooldown"), at login and while playing (held during combat). A bar ("Transmute: Arcanite - ready") stays in
+the frame until you transmute again. Click it (out of combat) to open the transmute in Alchemy, and again to make it. Each transmute is remembered per character once you
+cast it, and its cooldown keeps running while you're offline. Option "Transmute ready warning": All transmutes, Only
+Transmute: Arcanite, or Off. `/bsent transmutes` shows the timers.
 
 ## Install
 Copy the `BuffSentinel` folder to `World of Warcraft\_forever_\Interface\AddOns\` and restart the game.
@@ -50,6 +68,8 @@ dungeons & raids, outside them, always ...) and which buffs count. Move the bars
 | `/bsent here <group>` | only track a group in the dungeon you're in (again to undo) |
 | `/bsent castlog` | for 2 minutes, print casts, buffs, resting and the sleeping bag (debugging the sleep timer) |
 | `/bsent undo` | track the group you last hid with Alt+Right-click again |
+| `/bsent transmutes [all/arcanite/off/show/forget]` | transmute cooldowns, or set the warning |
+| `/bsent whisper [click/readycheck/off/reset/<text>]` | when to whisper for buffs, or the whisper text |
 | `/bsent lock` / `unlock` / `reset` | frame and settings |
 
 ## Adding buffs

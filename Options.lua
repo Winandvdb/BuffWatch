@@ -37,6 +37,22 @@ local function GetModeOptions()
     return container:GetData()
 end
 
+local function GetTransmuteOptions()
+    local container = Settings.CreateControlTextContainer()
+    container:Add("all", "All transmutes")
+    container:Add("arcanite", "Only Transmute: Arcanite")
+    container:Add("off", "Off")
+    return container:GetData()
+end
+
+local function GetWhisperOptions()
+    local container = Settings.CreateControlTextContainer()
+    container:Add("click", "When you click its bar")
+    container:Add("readycheck", "Click + on ready checks")
+    container:Add("off", "Off")
+    return container:GetData()
+end
+
 local function AddHeader(text)
     if layout and CreateSettingsListSectionHeaderInitializer then
         pcall(function() layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(text)) end)
@@ -96,13 +112,19 @@ function ns.CreateOptions()
             "During a fight, 'running out' and 'worn off' warnings wait, and buff bars are hidden (weapon poison / enchant bars stay). A second after combat ends you get one warning with what still matters, for example 'After combat: Well Fed has worn off, Blessing of Might: 1:30 left'.")
         AddCheckbox("instanceCheck", "Check when entering a dungeon or raid", "List what's missing a few seconds after you zone in.")
         AddCheckbox("readyCheck", "Check on ready checks", "List what's missing, and what runs out within 10 minutes, when a ready check starts.")
+        Settings.CreateDropdown(category, Register("whisperMode", "string", "Whisper for missing buffs"), GetWhisperOptions,
+            "Ask the priest, druid, mage or paladin in your group for Fortitude, Mark of the Wild, Arcane Intellect or a blessing you're missing (or that's running low).\n\nWhen you click its bar: out of combat, click the bar to whisper them (needs 'Click a bar to fix it').\nClick + on ready checks: also whisper them by itself when a ready check starts, for what's missing or runs out within 10 minutes (the same person at most once a minute).\n\nEveryone of that class in your group is whispered, in one message per person. Change the text with /bsent whisper <text> (%s = the buffs).")
+        AddCheckbox("realWarn", "Undermine Real loot reminder",
+            "Don't leave a Tarnished Undermine Real behind: warn when a loot window closes with a Real still in it (bags full?), and 15 seconds after you kill a boss that can drop one (Sunken Temple, Blackrock Depths and Spire, Scholomance, Stratholme) if you haven't looted it yet. The reminder waits until you're out of combat.\n\nYou get one Real per boss per day: a boss you've had one from today gets no reminder until the daily reset. /bsent status lists them.")
+        Settings.CreateDropdown(category, Register("transmuteWarn", "string", "Transmute ready warning"), GetTransmuteOptions,
+            "Warn when an alchemy transmute is off cooldown again (checked every 10 seconds, and at login; held during combat). A bar stays in the frame until you transmute again. Each transmute is remembered per character once you cast it, and its cooldown keeps running while you're offline. /bsent transmutes shows the timers.")
 
         AddHeader("Display")
         AddCheckbox("onlyWhenNeeded", "Only show when needed",
             "Hide the bars of buffs that are fine. A bar appears when a buff is missing or below the warning time. While this panel is open, or the frame is unlocked, all bars are shown.")
         AddCheckbox("showMissing", "Show missing buffs", "Show a red bar for each tracked buff you don't have.")
         AddCheckbox("clickable", "Click a bar to fix it",
-            "Out of combat, click a bar to fix it when it's clear what to do: cast your own buff on yourself (armors, Inner Fire, Aspects, tracking, your class's blessing, Fortitude ...), use the sleeping bag or Elemental Attractor / Arcane Censer, equip the Argent Dawn Commission, or put the poison or oil that was on a weapon back on (if it's in your bags). Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable (Buff Sentinel can't know which one you want). During combat bars can't be clicked.")
+            "Out of combat, click a bar to fix it when it's clear what to do: cast your own buff on yourself (armors, Inner Fire, Aspects, tracking, your class's blessing, Fortitude ...), use the sleeping bag or Elemental Attractor / Arcane Censer, equip the Argent Dawn Commission, or put the poison or oil that was on a weapon back on (if it's in your bags). A ready transmute bar opens the transmute in Alchemy; click again to make it. Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable (Buff Sentinel can't know which one you want). During combat bars can't be clicked.")
         AddCheckbox("sleepTimer", "Sleeping bag timer",
             "While you sleep in the Cozy Sleeping Bag: how long you've slept, your stacks and a countdown to the next stack. The countdown learns the time between stacks from what it sees (shows 'learning' until then). At 3/3 stacks it shows how long Well-Rested lasts, as sleeping now refreshes it. Getting up (no longer resting) or combat ends the timer.")
         AddCheckbox("locked", "Lock frame", "Unlock to drag the frame somewhere else (all bars are shown while unlocked).")
@@ -172,7 +194,9 @@ local function ShowHelp()
     print("  /bsent undo            - track the group you last hid (Alt+Right-click on a bar hides a group)")
     print("  /bsent sleepreset      - forget the learned sleeping bag stack timings")
     print("  /bsent castlog         - for 2 min, print casts, buffs, resting and the bag (to debug the sleep timer)")
-    print("  /bsent weapons         - what the game reports for your weapon enchants")
+    print("  /bsent transmutes      - transmute cooldowns; add all | arcanite | off to set the warning, show to unhide, forget to clear")
+    print("  /bsent whisper         - the whisper asking for buffs; add click | readycheck | off to set when, or a new text (%s = the buffs), or reset")
+    print("  /bsent weapons       - what the game reports for your weapon enchants")
     print("  /bsent reset           - reset position and settings (added buff names are kept)")
 end
 
@@ -236,6 +260,35 @@ SlashCmdList.BUFFSENTINEL = function(msg)
     elseif cmd == "sleepreset" then
         ns.g.sleepFirst, ns.g.sleepInterval = nil, nil
         Print("sleeping bag timings forgotten; they are learned again on your next sleep.")
+    elseif cmd == "transmutes" or cmd == "transmute" or cmd == "tm" then
+        local arg = rest:lower()
+        if arg == "all" or arg == "arcanite" or arg == "off" then
+            SetOption("transmuteWarn", arg)
+            Print("transmute warning: " .. arg .. ".")
+        elseif arg == "show" then
+            ns.Transmutes.ShowAll()
+            ns.Update()
+            Print("every hidden transmute is shown again.")
+        elseif arg == "forget" then
+            ns.Transmutes.Forget()
+            Print("remembered transmutes forgotten on this character.")
+        else
+            ns.Transmutes.Report()
+        end
+    elseif cmd == "whisper" or cmd == "whispers" then
+        local arg = rest:lower()
+        if arg == "click" or arg == "readycheck" or arg == "off" then
+            SetOption("whisperMode", arg)
+            Print("whisper for missing buffs: " .. arg .. ".")
+        elseif arg == "reset" then
+            ns.db.whisperText = ns.DEFAULTS.whisperText
+            Print("whisper text: " .. ns.db.whisperText)
+        elseif rest ~= "" then
+            ns.db.whisperText = rest
+            Print("whisper text: " .. rest .. (rest:find("%s", 1, true) and "" or " (the buffs are added at the end in brackets; put %s where you want them)"))
+        else
+            Print(string.format("whisper for missing buffs: %s. Text: %s", tostring(ns.db.whisperMode), tostring(ns.db.whisperText)))
+        end
     elseif cmd == "weapons" or cmd == "debug" then
         ns.WeaponsDebug()
     elseif cmd == "reset" then
