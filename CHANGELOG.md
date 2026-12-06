@@ -1,5 +1,15 @@
 # Buff Sentinel
 
+## 1.5.1
+- Priest buffs: Divine Spirit (for priests once they have the talent; off by default for others), Shadow Protection
+  (off by default: turn it on for the fights that need it) and Shadowform.
+- Righteous Fury for paladins: only reported missing while your group role is Tank.
+- Find Treasure (the dwarf racial tracking) now counts for the tracking group, so dwarves get reminded to turn it back
+  on after dying, like Find Herbs and Find Minerals.
+- Fixed: a bar's click button could stay clickable (and show its tooltip) after the bar itself was gone, e.g. after
+  casting Lightning Shield, when a bar above it had no click action. The click buttons are also hidden by the game
+  itself whenever you're in combat.
+
 ## 1.5.0
 - Tarnished Undermine Real: a warning when a loot window closes with a Real still in it, and a reminder 15 seconds
   after killing a boss that can drop one (Sunken Temple, BRD, LBRS, UBRS, Scholomance, Stratholme) if you haven't

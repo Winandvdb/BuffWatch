@@ -350,10 +350,19 @@ local function WhisperAction(cat)
              end }
 end
 
+-- Your group role ("TANK", "HEALER", "DAMAGER", "NONE"), or nil if unreadable.
+local function PlayerRole()
+    if not UnitGroupRolesAssigned then return nil end
+    local ok, role = pcall(UnitGroupRolesAssigned, "player")
+    if not ok or not Readable(role) or type(role) ~= "string" then return nil end
+    return role
+end
+
 -- Is the buff worth reporting as missing right now?
 local function MissingCounts(cat)
     if cat.items and not ns.OwnedItem(cat) then return false end
     if cat.manaOnly and not ns.MANA_CLASSES[playerClass] then return false end
+    if cat.role and PlayerRole() ~= cat.role then return false end
     if cat.giver and not GiverPresent(cat.giver, cat.giverParty) then return false end
     return true
 end
@@ -435,7 +444,8 @@ function ns.RebuildTracked()
                 if ns.NameOn(cat, n) then names[#names + 1] = n end
             end
             local on = true
-            if cat.self then
+            -- (learned: when you're the giver's class, only once you know it - a talent, or not yet trained)
+            if cat.self or (cat.learned and cat.giver == playerClass) then
                 local known = {}
                 for _, n in ipairs(names) do
                     if KnowsSpell(n) then known[#known + 1] = n end
@@ -1512,12 +1522,24 @@ local function WeaponAction(info, name)
 end
 
 local actionButtons = {}
+-- (buttons are made only for bars with an action, so the list can have gaps:
+-- bar 1 without one, bar 2 with one. # and ipairs stop at a gap, so keep the
+-- highest index made and loop up to that.)
+local maxActionButton = 0
+
+-- The click buttons live in a holder the game itself hides in combat (a
+-- secure state driver). Addon code can't hide a secure button once lockdown
+-- has started, so without this a button that wasn't let go of in time stayed
+-- clickable over a bar that had already gone (buff applied mid-fight).
+local actionHolder = CreateFrame("Frame", "BuffSentinelActionHolder", UIParent)
+actionHolder:SetAllPoints(UIParent)
+RegisterStateDriver(actionHolder, "visibility", "[combat] hide; show")
 
 -- Let go of every click button. Must run before combat lockdown starts
 -- (PLAYER_REGEN_DISABLED): after that, secure buttons can't be touched.
 local function ReleaseActionButtons()
     if InCombatLockdown() then return end
-    for _, b in ipairs(actionButtons) do
+    for _, b in pairs(actionButtons) do -- (pairs: the list can have gaps)
         b:Hide()
         b:ClearAllPoints()
     end
@@ -1547,7 +1569,7 @@ end
 local function GetActionButton(i)
     local b = actionButtons[i]
     if b then return b end
-    b = CreateFrame("Button", "BuffSentinelAction" .. i, UIParent, "SecureActionButtonTemplate")
+    b = CreateFrame("Button", "BuffSentinelAction" .. i, actionHolder, "SecureActionButtonTemplate")
     -- (left: both, the template acts on the one matching the "cast on key down"
     -- setting; right has no secure action, only Alt+Right-click to hide)
     b:RegisterForClicks("LeftButtonUp", "LeftButtonDown", "RightButtonUp")
@@ -1559,6 +1581,7 @@ local function GetActionButton(i)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b:Hide()
     actionButtons[i] = b
+    maxActionButton = math.max(maxActionButton, i)
     return b
 end
 
@@ -1585,7 +1608,7 @@ end
 local function UpdateActionButtons(entries, preview)
     if InCombatLockdown() then return end
     local on = db.clickable and db.locked and not preview
-    for i = 1, math.max(#entries, #actionButtons) do
+    for i = 1, math.max(#entries, maxActionButton) do
         local e = entries[i]
         local a = on and e and e.action
         if a and rows[i] then

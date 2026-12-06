@@ -91,8 +91,11 @@ ns.MANA_CLASSES = { PRIEST = true, MAGE = true, WARLOCK = true, DRUID = true, PA
 --   giverParty - with giver: the giver must be in your party (in a raid:
 --               your raid group), e.g. paladin auras
 --   ask       - with giver: what a whisper to the giver asks for
+--   learned   - with giver: when you are that class, only tracked once you
+--               know one of its names (a talent, or not trained yet)
 --   noWhisper - with giver: never whisper the giver for it
 --   manaOnly  - only for classes that use mana
+--   role      - only reported missing while your group role is this ("TANK")
 --   item / items - only tracked while you carry (one of) these item(s)
 --   instances - only in these instances (instance IDs); empty = every one.
 --               In game: /bsent here <group> adds or removes the current one
@@ -125,10 +128,10 @@ ns.CATEGORIES = {
                 "Increased Strength", "Increased Spirit" },
       ids = { 18194 } }, -- Nightfin Soup ("Mana Regeneration", same name as Mageblood)
 
-    { key = "gathering", label = "Gathering tracking", mode = "world", self = true, tracking = true,
+    { key = "gathering", label = "Gathering / treasure tracking", mode = "world", self = true, tracking = true,
       icon = "Interface\\Icons\\INV_Misc_Flower_02",
-      tip = "Find Herbs or Find Minerals (only one can be on at a time; either counts). Only tracked once you know one of them. Tracking is lost when you die: this reminds you to turn it back on.",
-      names = { "Find Herbs", "Find Minerals", "Find Fish" } },
+      tip = "Find Herbs, Find Minerals, Find Fish or the dwarf racial Find Treasure (only one can be on at a time; any of them counts). Only tracked once you know one of them. Tracking is lost when you die: this reminds you to turn it back on.",
+      names = { "Find Herbs", "Find Minerals", "Find Fish", "Find Treasure" } },
 
     -- WoW Forever: Unstable Magic ------------------------------------------
     { key = "attractor", label = "Magical Awareness (Unstable Magic)", mode = "instances",
@@ -182,6 +185,19 @@ ns.CATEGORIES = {
       icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
       tip = "Power Word / Prayer of Fortitude. Only reported missing when a priest is in your group (or you are one).",
       names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
+
+    { key = "spirit", label = "Divine Spirit", mode = "off", giver = "PRIEST", learned = true, manaOnly = true,
+      ask = "Divine Spirit",
+      icon = "Interface\\Icons\\Spell_Holy_DivineSpirit",
+      tip = "Divine Spirit / Prayer of Spirit, a Discipline talent. For priests: tracked once you have it. Off by default for everyone else (not every priest has it); turn it on if yours does. Mana users only.",
+      names = { "Divine Spirit", "Prayer of Spirit" } },
+
+    { key = "shadowprot", label = "Shadow Protection", mode = "off", giver = "PRIEST", learned = true,
+      modeByClass = { PRIEST = "off" }, -- (only some fights need it: turn it on for those)
+      ask = "Shadow Protection",
+      icon = "Interface\\Icons\\Spell_Shadow_AntiShadow",
+      tip = "Shadow Protection / Prayer of Shadow Protection. Off by default, priests included: only some fights need it. Turn it on (e.g. Raids only) when they do.",
+      names = { "Shadow Protection", "Prayer of Shadow Protection" } },
 
     { key = "motw", label = "Mark of the Wild", mode = "instances", giver = "DRUID", ask = "Mark of the Wild",
       icon = "Interface\\Icons\\Spell_Nature_Regeneration",
@@ -238,6 +254,11 @@ ns.CATEGORIES = {
       icon = "Interface\\Icons\\Spell_Holy_InnerFire",
       names = { "Inner Fire" } },
 
+    { key = "shadowform", label = "Shadowform", mode = "always", classes = { PRIEST = true }, self = true,
+      icon = "Interface\\Icons\\Spell_Shadow_Shadowform",
+      tip = "Shadow priests: Shadowform drops when you die. Only tracked once you have the talent.",
+      names = { "Shadowform" } },
+
     { key = "touchweak", label = "Touch of Weakness", mode = "always", classes = { PRIEST = true }, self = true,
       icon = "Interface\\Icons\\Spell_Shadow_DeadofNight",
       names = { "Touch of Weakness" } },
@@ -245,6 +266,12 @@ ns.CATEGORIES = {
     { key = "shadowguard", label = "Shadowguard", mode = "always", classes = { PRIEST = true }, self = true,
       icon = "Interface\\Icons\\Spell_Nature_LightningShield",
       names = { "Shadowguard" } },
+
+    { key = "rfury", label = "Righteous Fury (tanks)", mode = "always", classes = { PALADIN = true }, self = true,
+      role = "TANK",
+      icon = "Interface\\Icons\\Spell_Holy_SealOfFury",
+      tip = "Only reported missing while your group role is Tank (set it in the group finder or by right-clicking your portrait).",
+      names = { "Righteous Fury" } },
 
     { key = "thorns", label = "Thorns", mode = "always", classes = { DRUID = true }, self = true,
       icon = "Interface\\Icons\\Spell_Nature_Thorns",
