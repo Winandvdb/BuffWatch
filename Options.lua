@@ -39,7 +39,7 @@ end
 
 local function GetTransmuteOptions()
     local container = Settings.CreateControlTextContainer()
-    container:Add("all", "All transmutes")
+    container:Add("all", "All long-cooldown transmutes")
     container:Add("arcanite", "Only Transmute: Arcanite")
     container:Add("off", "Off")
     return container:GetData()
@@ -117,7 +117,9 @@ function ns.CreateOptions()
         AddCheckbox("realWarn", "Undermine Real loot reminder",
             "Don't leave a Tarnished Undermine Real behind: warn when a loot window closes with a Real still in it (bags full?), and 15 seconds after you kill a boss that can drop one (Sunken Temple, Blackrock Depths and Spire, Scholomance, Stratholme) if you haven't looted it yet. The reminder waits until you're out of combat.\n\nYou get one Real per boss per day: a boss you've had one from today gets no reminder until the daily reset. /bsent status lists them.")
         Settings.CreateDropdown(category, Register("transmuteWarn", "string", "Transmute ready warning"), GetTransmuteOptions,
-            "Warn when an alchemy transmute is off cooldown again (checked every 10 seconds, and at login; held during combat). A bar stays in the frame until you transmute again. Each transmute is remembered per character once you cast it, and its cooldown keeps running while you're offline. /bsent transmutes shows the timers.")
+            "Warn when the long alchemy transmute cooldown is over (Arcanite, the elemental transmutes, Refined Scale of Onyxia and Legionite share it), checked every 10 seconds and at login, held during combat. A bar stays in the frame until you transmute again. Each transmute is remembered per character once you cast it, and its cooldown keeps running while you're offline. /bsent transmutes shows the timers.\n\nIron to Gold and Mithril to Truesilver have a one-hour cooldown of their own: see the next option.")
+        AddCheckbox("transmuteHourWarn", "One-hour transmute warning",
+            "Warn, and show a bar, when Transmute: Iron to Gold or Mithril to Truesilver is off its one-hour cooldown again. Each has its own timer, separate from the long transmute cooldown. /bsent transmutes hour toggles it.")
 
         AddHeader("Display")
         AddCheckbox("onlyWhenNeeded", "Only show when needed",
@@ -194,7 +196,7 @@ local function ShowHelp()
     print("  /bsent undo            - track the group you last hid (Alt+Right-click on a bar hides a group)")
     print("  /bsent sleepreset      - forget the learned sleeping bag stack timings")
     print("  /bsent castlog         - for 2 min, print casts, buffs, resting and the bag (to debug the sleep timer)")
-    print("  /bsent transmutes      - transmute cooldowns; add all | arcanite | off to set the warning, show to unhide, forget to clear")
+    print("  /bsent transmutes      - transmute cooldowns; add all | arcanite | off to set the warning, hour to toggle the one-hour ones, show to unhide, forget to clear")
     print("  /bsent whisper         - the whisper asking for buffs; add click | readycheck | off to set when, or a new text (%s = the buffs), or reset")
     print("  /bsent weapons       - what the game reports for your weapon enchants")
     print("  /bsent reset           - reset position and settings (added buff names are kept)")
@@ -265,6 +267,10 @@ SlashCmdList.BUFFSENTINEL = function(msg)
         if arg == "all" or arg == "arcanite" or arg == "off" then
             SetOption("transmuteWarn", arg)
             Print("transmute warning: " .. arg .. ".")
+        elseif arg == "hour" or arg == "hourly" then
+            local on = ns.db.transmuteHourWarn == false
+            SetOption("transmuteHourWarn", on)
+            Print("one-hour transmute warning (Iron to Gold, Mithril to Truesilver): " .. (on and "on" or "off") .. ".")
         elseif arg == "show" then
             ns.Transmutes.ShowAll()
             ns.Update()

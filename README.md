@@ -46,8 +46,10 @@ day: a boss you've had one from today gets no reminder until the daily reset (`/
 **Transmutes**: alchemists get a warning when a transmute is off cooldown again ("Transmute: Arcanite is off
 cooldown"), at login and while playing (held during combat). A bar ("Transmute: Arcanite - ready") stays in
 the frame until you transmute again. Click it (out of combat) to open the transmute in Alchemy, and again to make it. Each transmute is remembered per character once you
-cast it, and its cooldown keeps running while you're offline. Option "Transmute ready warning": All transmutes, Only
-Transmute: Arcanite, or Off. `/bsent transmutes` shows the timers.
+cast it, and its cooldown keeps running while you're offline. Option "Transmute ready warning" (for the long cooldown
+that Arcanite, the elemental transmutes, Refined Scale of Onyxia and Legionite share): All long-cooldown transmutes,
+Only Transmute: Arcanite, or Off. Iron to Gold and Mithril to Truesilver have a one-hour cooldown of their own each,
+tracked separately with option "One-hour transmute warning" (`/bsent transmutes hour`). `/bsent transmutes` shows the timers.
 
 ## Install
 Copy the `BuffSentinel` folder to `World of Warcraft\_forever_\Interface\AddOns\` and restart the game.
@@ -68,7 +70,7 @@ dungeons & raids, outside them, always ...) and which buffs count. Move the bars
 | `/bsent here <group>` | only track a group in the dungeon you're in (again to undo) |
 | `/bsent castlog` | for 2 minutes, print casts, buffs, resting and the sleeping bag (debugging the sleep timer) |
 | `/bsent undo` | track the group you last hid with Alt+Right-click again |
-| `/bsent transmutes [all/arcanite/off/show/forget]` | transmute cooldowns, or set the warning |
+| `/bsent transmutes [all/arcanite/off/hour/show/forget]` | transmute cooldowns, or set the warnings |
 | `/bsent whisper [click/readycheck/off/reset/<text>]` | when to whisper for buffs, or the whisper text |
 | `/bsent lock` / `unlock` / `reset` | frame and settings |
 

@@ -161,13 +161,18 @@ ns.CATEGORIES = {
 
     { key = "elixir", label = "Elixir", mode = "raids",
       icon = "Interface\\Icons\\INV_Potion_32",
-      tip = "Physical classes: Mongoose, Giants, Brute Force, Greater Agility. Casters: Greater Arcane, Shadow Power, Greater Firepower, Frost Power, Sages, Mageblood. Druids, paladins and shamans: any of them.",
+      tip = "Physical classes: Mongoose, Giants, Brute Force, Greater Agility, and the lesser ones (Agility, Lesser / Minor Agility, Ogre's / Lion's Strength). Casters: Greater Arcane, Arcane, Shadow Power, Greater Firepower, Firepower, Frost Power, Sages, Greater Intellect, Wisdom, Mageblood. Druids, paladins and shamans: any of them.",
       nameSets = {
-          physical = { "Elixir of the Mongoose", "Elixir of the Giants", "Elixir of Brute Force", "Greater Agility" },
-          caster   = { "Greater Arcane Elixir", "Shadow Power", "Greater Firepower", "Fire Power", "Frost Power",
-                       "Elixir of the Sages" },
+          physical = { "Elixir of the Mongoose", "Elixir of the Giants", "Elixir of Brute Force", "Greater Agility",
+                       "Lesser Agility", "Minor Agility", "Lesser Strength" },
+          caster   = { "Greater Arcane Elixir", "Arcane Elixir", "Shadow Power", "Greater Firepower", "Fire Power",
+                       "Frost Power", "Elixir of the Sages", "Greater Intellect", "Lesser Intellect",
+                       "Mana Regeneration" }, -- (Mageblood; Nightfin Soup's buff of that name is food, by its ID)
       },
-      ids = { 24363 }, -- Mageblood Potion ("Mana Regeneration", same name as Nightfin Soup)
+      contains = { "mageblood" }, -- WoW Forever's Minor / Lesser / Greater Mageblood Elixirs
+      ids = { 24363,   -- Mageblood Potion ("Mana Regeneration", same name as Nightfin Soup)
+              11328,   -- Elixir of Agility ("Agility", same name as Scroll of Agility)
+              3164 },  -- Elixir of Ogre's Strength ("Strength", same name as Scroll of Strength)
       setsByClass = {
           WARRIOR = { "physical" }, ROGUE = { "physical" }, HUNTER = { "physical" },
           MAGE = { "caster" }, WARLOCK = { "caster" }, PRIEST = { "caster" },

@@ -22,7 +22,8 @@ ns.DEFAULTS = {
     onlyWhenNeeded = true,  -- hide bars of buffs that are fine
     sleepTimer     = true,
     realWarn       = true,  -- Tarnished Undermine Real: left in the loot, or a boss that drops it not looted
-    transmuteWarn  = "all", -- alchemy transmute off cooldown: "all" / "arcanite" / "off"
+    transmuteWarn  = "all", -- alchemy transmute off its long (shared) cooldown: "all" / "arcanite" / "off"
+    transmuteHourWarn = true, -- the one-hour transmutes (Iron to Gold, Mithril to Truesilver) off cooldown
     clickable      = true,  -- click a bar to cast / use / apply what it's missing (out of combat)
     whisperMode    = "click", -- whisper the giver of a missing group buff: "click" / "readycheck" (click + ready checks) / "off"
     whisperText    = "Hi! Could I have %s, please? Thanks!", -- %s = the buffs asked for
@@ -698,6 +699,10 @@ local function ScanAuras(now)
                     local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", n, "HELPFUL")
                     local d = ok and type(a) == "table" and Num(a.duration)
                     if d and d > 0 and cat.minDuration and d < cat.minDuration then a = nil end -- (too short)
+                    -- a shared name whose spell ID belongs to another group (Nightfin Soup's
+                    -- "Mana Regeneration" is food, not Mageblood): not this one
+                    local aid = ok and type(a) == "table" and Num(a.spellId)
+                    if aid and idToCat[aid] and idToCat[aid] ~= cat.key then a = nil end
                     if ok and type(a) == "table" then
                         local exp, dur = Num(a.expirationTime), Num(a.duration)
                         local rem
@@ -1559,7 +1564,15 @@ end
 local function BarClicked(self, button, down)
     if button == "RightButton" and IsAltKeyDown() and self.hideKey and ns.HideGroup then
         ns.HideGroup(self.hideKey)
+    elseif button == "LeftButton" and down then
+        -- remember what this button did when pressed: with "cast on key down" the
+        -- press can apply the buff, the bar goes, and the bars below move up, so
+        -- by the release this button can hold the next bar's action (a whisper)
+        self.pressedSig = self.sig
     elseif button == "LeftButton" and not down and self.onClick then
+        local pressed = self.pressedSig
+        self.pressedSig = nil
+        if pressed ~= nil and pressed ~= self.sig then return end -- (another bar's action by now)
         -- (extra work for a click, after the secure action: e.g. making a transmute)
         local ok, err = pcall(self.onClick)
         if not ok then Print("|cffff5555error:|r " .. tostring(err)) end
@@ -1607,6 +1620,11 @@ end
 -- Out of combat: one click button over each row that has an action.
 local function UpdateActionButtons(entries, preview)
     if InCombatLockdown() then return end
+    -- not while a click button is held down: moving actions between buttons
+    -- mid-click makes the release act on another bar (next update catches up)
+    for _, b in pairs(actionButtons) do
+        if b:IsShown() and b:GetButtonState() == "PUSHED" then return end
+    end
     local on = db.clickable and db.locked and not preview
     for i = 1, math.max(#entries, maxActionButton) do
         local e = entries[i]

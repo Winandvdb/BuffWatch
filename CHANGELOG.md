@@ -1,5 +1,13 @@
 # Buff Sentinel
 
+## 1.5.2
+- One-hour transmutes: Iron to Gold and Mithril to Truesilver have a one-hour cooldown of their own on Forever (they
+  were treated as 2 days). Each now gets its own timer, bar and line in `/bsent transmutes`, never merged with the
+  long transmute cooldown, and its own option "One-hour transmute warning" (`/bsent transmutes hour` toggles it).
+- Refined Scale of Onyxia and Legionite count as transmutes on the long shared cooldown.
+- Fixed: clicking a bar to apply its buff could also whisper someone for the buff on the bar below it (with "cast on
+  key down", the bar was gone and the bars had moved up before the mouse button was let go).
+
 ## 1.5.1
 - Priest buffs: Divine Spirit (for priests once they have the talent; off by default for others), Shadow Protection
   (off by default: turn it on for the fights that need it) and Shadowform.

@@ -8,12 +8,14 @@ local T = {}
 ns.Transmutes = T
 
 ns.ARCANITE = 17187
--- Classic transmutes with a cooldown, and the cooldown used when the game
--- doesn't report one (it is read from the game whenever it can be)
+-- Transmutes with a cooldown, and the cooldown used when the game doesn't
+-- report one (it is read from the game whenever it can be).
+-- On Forever (spell category 310 "Transmute - Alchemy", wago SpellCategories /
+-- SpellCooldowns, as checked for OneForAll on 03.12.2026) Arcanite, the
+-- elemental transmutes, Refined Scale of Onyxia and Legionite share one long
+-- cooldown; Iron to Gold and Mithril to Truesilver have an hour of their own each.
 local DEFAULT_CD = {
     [17187] = 172800, -- Arcanite
-    [11479] = 172800, -- Iron to Gold
-    [11480] = 172800, -- Mithril to Truesilver
     [17559] = 86400,  -- Air to Fire
     [17560] = 86400,  -- Fire to Earth
     [17561] = 86400,  -- Earth to Water
@@ -22,7 +24,13 @@ local DEFAULT_CD = {
     [17564] = 86400,  -- Water to Undeath
     [17565] = 86400,  -- Life to Earth
     [17566] = 86400,  -- Earth to Life
+    [22430] = 172800, -- Refined Scale of Onyxia
+    [1317279] = 172800, -- Legionite
+    [11479] = 3600,   -- Iron to Gold (one hour, its own)
+    [11480] = 3600,   -- Mithril to Truesilver (one hour, its own)
 }
+-- the one-hour transmutes: their own warning option, never on the long cooldown's line
+local HOURLY = { [11479] = true, [11480] = true }
 local CHECK_EVERY = 10
 local warnedThisSession = {} -- spell ID -> readyAt it was announced for
 
@@ -147,6 +155,7 @@ end
 local function Enabled(id)
     local mode = db() and db().transmuteWarn
     if db().transmuteHidden[id] then return false end -- (Alt+Right-click on its bar)
+    if HOURLY[id] then return db().transmuteHourWarn ~= false end
     if mode == "all" then return true end
     if mode == "arcanite" then return id == ns.ARCANITE end
     return false
@@ -172,7 +181,8 @@ local function Sync()
     end
 end
 
--- names of transmutes, Arcanite first; ones that share a cooldown (same ready time) become one entry
+-- names of transmutes, Arcanite first; the ones on the shared long cooldown (same
+-- ready time) become one entry. A one-hour transmute is always an entry of its own.
 local function Groups(ids)
     local list = db().transmutes
     table.sort(ids, function(a, b)
@@ -180,14 +190,17 @@ local function Groups(ids)
         if a == ns.ARCANITE or b == ns.ARCANITE then return a == ns.ARCANITE end
         return a < b
     end)
-    local groups = {}
+    local groups, byKey = {}, {}
     for _, id in ipairs(ids) do
-        local last = groups[#groups]
+        local key = HOURLY[id] and id or "shared"
+        local last = byKey[key]
         if last and math.abs(list[id] - last.readyAt) <= 5 then
             last.ids[#last.ids + 1] = id
-            last.names[#last.names + 1] = SpellName(id):gsub("^Transmute: ", "")
+            last.names[#last.names + 1] = (SpellName(id):gsub("^Transmute: ", ""))
         else
-            groups[#groups + 1] = { readyAt = list[id], id = id, ids = { id }, names = { SpellName(id) } }
+            last = { readyAt = list[id], id = id, ids = { id }, names = { SpellName(id) }, hourly = HOURLY[id] }
+            groups[#groups + 1] = last
+            byKey[key] = last
         end
     end
     for _, gr in ipairs(groups) do gr.text = table.concat(gr.names, ", ") end
@@ -275,14 +288,16 @@ function T.Report(onlyIfAny)
         Print("transmutes: none known on this character yet. Open your Alchemy window once, or cast a transmute.")
         return
     end
-    Print("transmutes (warning: " .. tostring(db().transmuteWarn) .. "):")
+    Print(string.format("transmutes (warning: %s, one-hour ones: %s):", tostring(db().transmuteWarn),
+        db().transmuteHourWarn ~= false and "on" or "off"))
     local now = time()
     local ids = {}
     for id in pairs(list) do ids[#ids + 1] = id end
     for _, gr in ipairs(Groups(ids)) do
         local left = gr.readyAt - now
         local hidden = db().transmuteHidden[gr.id] and " |cff888888(hidden)|r" or ""
-        print(string.format("  %s: %s%s", gr.text, left > 0 and Long(left) or "|cff00ff00ready|r", hidden))
+        local hour = gr.hourly and " |cff888888(1-hour cooldown)|r" or ""
+        print(string.format("  %s%s: %s%s", gr.text, hour, left > 0 and Long(left) or "|cff00ff00ready|r", hidden))
     end
 end
 
