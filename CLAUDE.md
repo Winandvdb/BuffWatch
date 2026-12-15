@@ -61,6 +61,12 @@ Never guess a fact about the game: spell, item or instance IDs, buff names, dura
 cooldowns are shared, what an API returns or whether it exists on this client, how the game hides values in combat.
 - Look it up on the web first: Wowhead (Classic), warcraft.wiki.gg for the API, wago.tools for game data. Prefer
   data for this client's build over memory.
+- The other addons in the AddOns folder (`..`) run on this same client and are a good reference: how they call an
+  API on Forever, and game data they ship. For example HealKit (`BuffHelper.lua`: aura and known-spell checks),
+  Crafter's Journal and OneForAll (professions, recipes, crafting), PoisonWatch and SealTwister (the user's own),
+  ForeverDungeonJournal (Forever's instances), QuestieDB and AtlasLoot (item, NPC and loot data). Read them, don't
+  edit them; don't copy large pieces of other authors' code; and still say where a fact came from (e.g. "as
+  HealKit reads it"). An addon can be outdated or wrong too: when it disagrees with the web, ask the user.
 - WoW Forever is not plain Classic: Classic content on a modern client (Interface 16001), with its own items,
   spells and talents (Legionite, Dedicated Study, Magical Awareness ...). When the web has nothing, sources
   disagree, or Forever may differ, **ask the user** before building on it. They can check in game.
