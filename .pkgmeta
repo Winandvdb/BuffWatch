@@ -6,3 +6,4 @@ manual-changelog:
 
 ignore:
   - tests # (the test harness: not part of the addon)
+  - CLAUDE.md # (instructions for coding agents)
