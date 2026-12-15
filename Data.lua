@@ -25,6 +25,30 @@ function ns.Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Buff Sentinel|r: " .. msg)
 end
 
+-- A cooldown as the game reports it (start, duration on the GetTime() clock).
+-- One that started before the client did (a relog mid-cooldown) can report
+-- its start 2^32 ms ahead: that's taken back here.
+local WRAP = 4294967.296
+
+-- when the cooldown really started, or nil when it's ready or unknown
+function ns.CooldownStart(start, dur)
+    start, dur = ns.Num(start), ns.Num(dur)
+    if not start or not dur or start <= 0 or dur <= 1.5 then return nil end
+    if start > GetTime() + 1 then start = start - WRAP end
+    return start
+end
+
+-- seconds left (0 = ready), nil = unknown
+function ns.CooldownLeft(start, dur)
+    start, dur = ns.Num(start), ns.Num(dur)
+    if not start or not dur then return nil end
+    if start <= 0 or dur <= 1.5 then return 0 end
+    start = ns.CooldownStart(start, dur)
+    local left = start + dur - GetTime()
+    if left > dur + 1 then return nil end -- (still makes no sense: don't trust it)
+    return math.max(0, left)
+end
+
 function ns.FormatTime(sec)
     if not sec then return "?" end
     if sec == math.huge then return "on" end

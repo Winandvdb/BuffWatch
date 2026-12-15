@@ -51,6 +51,11 @@ that Arcanite, the elemental transmutes, Refined Scale of Onyxia and Legionite s
 Only Transmute: Arcanite, or Off. Iron to Gold and Mithril to Truesilver have a one-hour cooldown of their own each,
 tracked separately with option "One-hour transmute warning" (`/bsent transmutes hour`). `/bsent transmutes` shows the timers.
 
+**Other profession cooldowns**: the same warning and bar when Mooncloth (Tailoring, 4 days), the Salt Shaker
+(Leatherworking, 3 days) or Dedicated Study (the Legacy talent, 23 hours) is off cooldown again, each with its own
+timer. Click the bar (out of combat) to open Mooncloth in Tailoring (again to make it), use the Salt Shaker, or cast
+Dedicated Study. Option "Other profession cooldown warning" (`/bsent transmutes other`).
+
 ## Install
 Copy the `BuffSentinel` folder to `World of Warcraft\_forever_\Interface\AddOns\` and restart the game.
 Rogues: disable PoisonWatch, Buff Sentinel leaves poisons to it while it's enabled.
@@ -70,9 +75,15 @@ dungeons & raids, outside them, always ...) and which buffs count. Move the bars
 | `/bsent here <group>` | only track a group in the dungeon you're in (again to undo) |
 | `/bsent castlog` | for 2 minutes, print casts, buffs, resting and the sleeping bag (debugging the sleep timer) |
 | `/bsent undo` | track the group you last hid with Alt+Right-click again |
-| `/bsent transmutes [all/arcanite/off/hour/show/forget]` | transmute cooldowns, or set the warnings |
+| `/bsent transmutes [all/arcanite/off/hour/other/show/forget]` | profession cooldowns (also `/bsent cds`), or set the warnings |
 | `/bsent whisper [click/readycheck/off/reset/<text>]` | when to whisper for buffs, or the whisper text |
 | `/bsent lock` / `unlock` / `reset` | frame and settings |
+
+## Tests
+With [LuaJIT](https://luajit.org) installed, run `luajit tests/run.lua` in this folder. It checks that every file
+compiles and uses only known globals, then plays scenarios against a fake WoW client (`tests/wow.lua`): buffs
+running low, combat, death, whispers, poisons, profession cooldowns, Undermine Reals and the slash commands. The
+fake only models the game, so in-game checks are still needed. The `tests` folder isn't packaged.
 
 ## Adding buffs
 Everything lives in one table in `Data.lua` (`ns.CATEGORIES`): a buff group is a list of buff names (or spell IDs)

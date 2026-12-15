@@ -1,4 +1,5 @@
--- Buff Sentinel: warns when an alchemy transmute is off cooldown again.
+-- Buff Sentinel: warns when an alchemy transmute, or another profession cooldown
+-- (Mooncloth, Salt Shaker, Dedicated Study), is off cooldown again.
 -- Each transmute you cast is remembered per character with the (real) time it
 -- will be ready, so it also works across logouts: cooldowns run while offline.
 local _, ns = ...
@@ -28,9 +29,24 @@ local DEFAULT_CD = {
     [1317279] = 172800, -- Legionite
     [11479] = 3600,   -- Iron to Gold (one hour, its own)
     [11480] = 3600,   -- Mithril to Truesilver (one hour, its own)
+    [18560] = 345600, -- Mooncloth (Tailoring, 4 days)
+    [19566] = 259200, -- Salt Shaker (Leatherworking, the item's spell, 3 days)
 }
 -- the one-hour transmutes: their own warning option, never on the long cooldown's line
 local HOURLY = { [11479] = true, [11480] = true }
+-- other profession cooldowns: each its own timer and bar, option profCdWarn.
+-- Dedicated Study (a Legacy talent: +1 to your lowest tradeskill, 23-hour
+-- cooldown) is added by name: its spell ID is found in game (see AddStudy).
+local OTHER = { [18560] = true, [19566] = true }
+local SALT_SHAKER, SALT_SHAKER_ITEM = 19566, 15846
+local STUDY_NAME, STUDY_CD = "Dedicated Study", 82800
+local study -- Dedicated Study's spell ID, once known
+-- the profession a recipe bar's recipe is made in: transmutes in Alchemy, the
+-- rest listed here (Salt Shaker and Dedicated Study are used / cast, not crafted).
+-- line = the profession's skill line ID.
+local ALCHEMY = { name = "Alchemy", line = 171 }
+local PROFESSION = { [18560] = { name = "Tailoring", line = 197 } }
+local function ProfessionOf(id) return PROFESSION[id] or ALCHEMY end
 local CHECK_EVERY = 10
 local warnedThisSession = {} -- spell ID -> readyAt it was announced for
 
@@ -48,28 +64,106 @@ local function SpellName(id)
     return "Transmute " .. id
 end
 
+local function ItemCount(item)
+    local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not fn then return 0 end
+    local ok, n = pcall(fn, item)
+    return ok and Num(n) or 0
+end
+
 -- seconds left on the spell's cooldown as the game reports it (0 = ready), nil = unknown
-local WRAP = 4294967.296 -- (2^32 ms: a cooldown from before the client started can report its start that far ahead)
 local function GameCooldown(id)
     local start, dur
-    if C_Spell and C_Spell.GetSpellCooldown then
+    if id == SALT_SHAKER then
+        -- (the Salt Shaker's cooldown is the item's)
+        local fn = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+        if not fn or ItemCount(SALT_SHAKER_ITEM) == 0 then return nil end
+        local ok, s, d = pcall(fn, SALT_SHAKER_ITEM)
+        if ok then start, dur = Num(s), Num(d) end
+    elseif C_Spell and C_Spell.GetSpellCooldown then
         local ok, info = pcall(C_Spell.GetSpellCooldown, id)
         if ok and type(info) == "table" then start, dur = Num(info.startTime), Num(info.duration) end
     elseif GetSpellCooldown then
         local ok, s, d = pcall(GetSpellCooldown, id)
         if ok then start, dur = Num(s), Num(d) end
     end
-    if not start or not dur then return nil end
-    if start <= 0 or dur <= 1.5 then return 0 end
-    local now = GetTime()
-    if start > now + 1 then start = start - WRAP end
-    local left = start + dur - now
-    if left > dur + 1 then return nil end -- (still makes no sense: don't trust it)
-    return math.max(0, left)
+    return ns.CooldownLeft(start, dur) -- (also takes back a start time from before the client started)
+end
+
+-- Dedicated Study's spell ID: remembered, cast, or looked up by name (a spell you know)
+local function AddStudy(id)
+    id = Num(id)
+    if not id or study == id then return end
+    study = id
+    DEFAULT_CD[id] = STUDY_CD
+    OTHER[id] = true
+    if ns.g then ns.g.studyID = id end
+end
+
+local function FindStudy()
+    if study then return end
+    if ns.g and Num(ns.g.studyID) then return AddStudy(ns.g.studyID) end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, STUDY_NAME)
+        if ok and type(info) == "table" and Num(info.spellID) then return AddStudy(info.spellID) end
+    end
+    if GetSpellInfo then
+        local ok, _, _, _, _, _, _, id = pcall(GetSpellInfo, STUDY_NAME)
+        if ok and Num(id) then AddStudy(id) end
+    end
+end
+
+-- Your Leatherworking skill (0 = you don't have it), nil = can't tell
+local LEATHERWORKING, SALT_SHAKER_SKILL = 165, 250 -- (skill line ID; the Salt Shaker needs 250)
+local function LeatherworkingSkill()
+    if GetProfessions and GetProfessionInfo then
+        local ok, p1, p2 = pcall(GetProfessions)
+        if ok then
+            local seen = false
+            for _, idx in ipairs({ p1 or false, p2 or false }) do
+                if idx then
+                    local ok2, name, _, rank, _, _, _, line = pcall(GetProfessionInfo, idx)
+                    if ok2 and Readable(name) then
+                        seen = true
+                        if Num(line) == LEATHERWORKING or name == "Leatherworking" then return Num(rank) or 0 end
+                    end
+                end
+            end
+            if seen then return 0 end
+        end
+    end
+    -- (Classic: the skill list; a collapsed header can hide it, then we can't tell)
+    if GetNumSkillLines and GetSkillLineInfo then
+        local ok, n = pcall(GetNumSkillLines)
+        n = ok and Num(n) or 0
+        local sure = n > 0
+        for i = 1, n do
+            local ok2, name, header, expanded, rank = pcall(GetSkillLineInfo, i)
+            if ok2 and Readable(name) then
+                if name == "Leatherworking" and not header then return Num(rank) or 0 end
+                if header and not expanded then sure = false end
+            end
+        end
+        if sure then return 0 end
+    end
+    return nil
 end
 
 -- Is this transmute one of yours? (cast here, seen in your profession window, or known as a spell)
 local function IsYours(id)
+    if id == SALT_SHAKER then
+        -- (an item, not a recipe: yours when you carry it, or have used it, and have
+        -- the Leatherworking to use it; without that skill it's never yours)
+        local skill = LeatherworkingSkill()
+        if skill and skill < SALT_SHAKER_SKILL then
+            db().transmuteKnown[id] = nil
+            return false
+        end
+        if db().transmuteKnown[id] then return true end
+        if ItemCount(SALT_SHAKER_ITEM) == 0 or not skill then return false end
+        db().transmuteKnown[id] = true
+        return true
+    end
     if db().transmuteKnown[id] then return true end
     -- (recipes are spellbook spells on Forever)
     for _, fn in ipairs({ C_SpellBook and C_SpellBook.IsSpellKnown or false, IsPlayerSpell or false }) do
@@ -87,13 +181,40 @@ end
 -- Crafting from a bar, the way Crafter's Journal does it on Forever: the
 -- recipe (its spell ID) is opened with C_TradeSkillUI.OpenRecipe, and made with
 -- C_TradeSkillUI.CraftRecipe in the same click (Forever blocks crafting from a
--- timer). With the Alchemy window closed the game hasn't loaded the recipe yet:
--- the first click opens it, the second makes it.
+-- timer). With its profession window closed (or another profession's open) the
+-- game hasn't loaded the recipe yet: the first click opens it, the second makes it.
+
+-- Is the open profession window the one this recipe is made in? true / false,
+-- nil = can't tell. (As Crafter's Journal and OneForAll read it on Forever:
+-- C_TradeSkillUI.GetBaseProfessionInfo, else the old window's GetTradeSkillLine.)
+local function WindowIsFor(id)
+    local want = ProfessionOf(id)
+    local TS = C_TradeSkillUI
+    if TS and TS.GetBaseProfessionInfo then
+        local ok, info = pcall(TS.GetBaseProfessionInfo)
+        if ok and type(info) == "table" then
+            local line = Num(info.professionID) or Num(info.skillLineID)
+            local name = Readable(info.professionName) and type(info.professionName) == "string"
+                and info.professionName ~= "" and info.professionName or nil
+            if line or name then return line == want.line or name == want.name end
+        end
+    end
+    if GetTradeSkillLine and TradeSkillFrame and TradeSkillFrame:IsShown() then
+        local ok, name = pcall(GetTradeSkillLine)
+        if ok and Readable(name) and type(name) == "string" and name ~= "" and name ~= "UNKNOWN" then
+            return name == want.name
+        end
+    end
+    return nil
+end
+
 local function TradeSkillReady(id)
     local shown = (ProfessionsFrame and ProfessionsFrame:IsShown()) or (TradeSkillFrame and TradeSkillFrame:IsShown())
     if not shown then return false end
     local TS = C_TradeSkillUI
     if not TS then return false end
+    -- (another profession's window: CraftRecipe would try to make it from there)
+    if WindowIsFor(id) == false then return false end
     if TS.IsTradeSkillReady then
         local ok, ready = pcall(TS.IsTradeSkillReady)
         if ok and ready == false then return false end
@@ -105,7 +226,7 @@ end
 local function OpenRecipe(id)
     local TS = C_TradeSkillUI
     if TS and TS.OpenRecipe and pcall(TS.OpenRecipe, id) then return true end
-    Print("open your Alchemy window to make " .. SpellName(id) .. ".")
+    Print("open your " .. ProfessionOf(id).name .. " window to make " .. SpellName(id) .. ".")
     return false
 end
 
@@ -120,7 +241,7 @@ local function OnBarClick(id)
     local TS = C_TradeSkillUI
     if not (TS and TS.CraftRecipe) then return end
     local ok, err = pcall(TS.CraftRecipe, id, 1)
-    if not ok then Print("|cffff5555could not transmute:|r " .. tostring(err)) end
+    if not ok then Print("|cffff5555could not make " .. SpellName(id) .. ":|r " .. tostring(err)) end
 end
 
 -- profession window open: note which transmutes you know
@@ -155,6 +276,7 @@ end
 local function Enabled(id)
     local mode = db() and db().transmuteWarn
     if db().transmuteHidden[id] then return false end -- (Alt+Right-click on its bar)
+    if OTHER[id] then return db().profCdWarn ~= false end
     if HOURLY[id] then return db().transmuteHourWarn ~= false end
     if mode == "all" then return true end
     if mode == "arcanite" then return id == ns.ARCANITE end
@@ -165,6 +287,7 @@ end
 -- transmutes only (several transmutes share one cooldown, including ones you
 -- don't know: those are left out).
 local function Sync()
+    FindStudy()
     local list = db().transmutes
     local now = time()
     for id in pairs(DEFAULT_CD) do
@@ -192,13 +315,13 @@ local function Groups(ids)
     end)
     local groups, byKey = {}, {}
     for _, id in ipairs(ids) do
-        local key = HOURLY[id] and id or "shared"
+        local key = (HOURLY[id] or OTHER[id]) and id or "shared"
         local last = byKey[key]
         if last and math.abs(list[id] - last.readyAt) <= 5 then
             last.ids[#last.ids + 1] = id
             last.names[#last.names + 1] = (SpellName(id):gsub("^Transmute: ", ""))
         else
-            last = { readyAt = list[id], id = id, ids = { id }, names = { SpellName(id) }, hourly = HOURLY[id] }
+            last = { readyAt = list[id], id = id, ids = { id }, names = { SpellName(id) }, hourly = HOURLY[id], other = OTHER[id] }
             groups[#groups + 1] = last
             byKey[key] = last
         end
@@ -254,6 +377,7 @@ function T.Init()
     if d.transmuteWarn ~= "all" and d.transmuteWarn ~= "arcanite" and d.transmuteWarn ~= "off" then
         d.transmuteWarn = ns.DEFAULTS.transmuteWarn
     end
+    pcall(FindStudy)
     local f = CreateFrame("Frame")
     if f.RegisterUnitEvent then
         f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -265,7 +389,9 @@ function T.Init()
     f:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
             spellID = Num(spellID)
-            if unit == "player" and spellID and DEFAULT_CD[spellID] then pcall(OnCast, spellID) end
+            if unit ~= "player" or not spellID then return end
+            if not DEFAULT_CD[spellID] and not study and SpellName(spellID) == STUDY_NAME then AddStudy(spellID) end
+            if DEFAULT_CD[spellID] then pcall(OnCast, spellID) end
         else
             local ok, found = pcall(ScanTradeSkills)
             if ok and found then pcall(Sync) end
@@ -285,11 +411,12 @@ function T.Report(onlyIfAny)
     local list = db() and db().transmutes
     if not list or not next(list) then
         if onlyIfAny then return end
-        Print("transmutes: none known on this character yet. Open your Alchemy window once, or cast a transmute.")
+        Print("profession cooldowns: none known on this character yet. Open your Alchemy or Tailoring window once, or make a transmute or Mooncloth, use the Salt Shaker or cast Dedicated Study.")
         return
     end
-    Print(string.format("transmutes (warning: %s, one-hour ones: %s):", tostring(db().transmuteWarn),
-        db().transmuteHourWarn ~= false and "on" or "off"))
+    Print(string.format("profession cooldowns (transmute warning: %s, one-hour ones: %s, other cooldowns: %s):",
+        tostring(db().transmuteWarn), db().transmuteHourWarn ~= false and "on" or "off",
+        db().profCdWarn ~= false and "on" or "off"))
     local now = time()
     local ids = {}
     for id in pairs(list) do ids[#ids + 1] = id end
@@ -330,12 +457,21 @@ function T.Entries()
     for _, gr in ipairs(Groups(ready)) do
         local name = SpellName(gr.id)
         local action
-        -- (out of combat: the first click opens the recipe in Alchemy, the next one makes it)
         if db().clickable and not InCombatLockdown() then
             local id = gr.id
-            action = { type = "none", value = name, onClick = function() OnBarClick(id) end,
-                       tip = TradeSkillReady(id) and ("Click to make " .. name)
-                             or ("Click to open " .. name .. ", then click again to make it") }
+            if id == SALT_SHAKER then
+                -- (use the Salt Shaker, if it's in your bags)
+                if ItemCount(SALT_SHAKER_ITEM) > 0 then
+                    action = { type = "item", value = "item:" .. SALT_SHAKER_ITEM, tip = "Click to use the Salt Shaker" }
+                end
+            elseif id == study then
+                action = { type = "spell", value = name, tip = "Click to cast " .. name }
+            else
+                -- (the first click opens the recipe in its profession, the next one makes it)
+                action = { type = "none", value = name, onClick = function() OnBarClick(id) end,
+                           tip = TradeSkillReady(id) and ("Click to make " .. name)
+                                 or ("Click to open " .. name .. ", then click again to make it") }
+            end
         end
         out[#out + 1] = { kind = "sleeping", label = gr.text, icon = SpellIcon(gr.id),
                           timeText = "|cff00ff00ready|r", progress = 1, sort = 0, action = action,

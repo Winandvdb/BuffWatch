@@ -24,6 +24,7 @@ ns.DEFAULTS = {
     realWarn       = true,  -- Tarnished Undermine Real: left in the loot, or a boss that drops it not looted
     transmuteWarn  = "all", -- alchemy transmute off its long (shared) cooldown: "all" / "arcanite" / "off"
     transmuteHourWarn = true, -- the one-hour transmutes (Iron to Gold, Mithril to Truesilver) off cooldown
+    profCdWarn     = true,  -- other profession cooldowns (Mooncloth, Salt Shaker, Dedicated Study) off cooldown
     clickable      = true,  -- click a bar to cast / use / apply what it's missing (out of combat)
     whisperMode    = "click", -- whisper the giver of a missing group buff: "click" / "readycheck" (click + ready checks) / "off"
     whisperText    = "Hi! Could I have %s, please? Thanks!", -- %s = the buffs asked for
@@ -89,28 +90,20 @@ local function ItemCount(id)
     return ok and Num(n) or 0
 end
 
--- seconds until the item can be used again (0 = ready), nil = unknown
--- when the item's cooldown started (GetTime() clock), or nil when it's ready
-local function ItemCooldownStart(id)
+-- the item's cooldown as the game reports it: start, duration (nil if unreadable)
+local function ItemCooldownRaw(id)
     local fn = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
     if not fn then return nil end
     local ok, start, dur = pcall(fn, id)
     if not ok then return nil end
-    start, dur = Num(start), Num(dur)
-    if start and dur and start > 0 and dur > 1.5 then return start end
-    return nil
+    return start, dur
 end
 
-local function ItemCooldown(id)
-    local fn = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
-    if not fn then return nil end
-    local ok, start, dur = pcall(fn, id)
-    if not ok then return nil end
-    start, dur = Num(start), Num(dur)
-    if not start or not dur then return nil end
-    if start > 0 and dur > 1.5 then return math.max(0, start + dur - GetTime()) end
-    return 0
-end
+-- when the item's cooldown started (GetTime() clock), or nil when it's ready
+local function ItemCooldownStart(id) return ns.CooldownStart(ItemCooldownRaw(id)) end
+
+-- seconds until the item can be used again (0 = ready), nil = unknown
+local function ItemCooldown(id) return ns.CooldownLeft(ItemCooldownRaw(id)) end
 
 -- the first of the group's items you carry, or nil
 function ns.OwnedItem(cat)
@@ -416,7 +409,17 @@ function ns.NameOn(cat, name)
 end
 
 -- Which groups apply to you (class, known spells), and the name/ID lookups.
+-- In combat spell info can be hidden: a rebuild then would see none of your
+-- spells and drop your own buffs (armors, Aspects ...) until the next one. So
+-- in combat the last list stays and the rebuild runs when the fight is over
+-- (at login there's no list yet: it's built now, and again after combat).
+local rebuildAfterCombat = false
 function ns.RebuildTracked()
+    if InCombatLockdown() and next(tracked) then
+        rebuildAfterCombat = true
+        return
+    end
+    rebuildAfterCombat = InCombatLockdown() and true or false
     wipe(tracked)
     wipe(nameToCat)
     wipe(idToCat)
@@ -2180,6 +2183,7 @@ local function OnEvent(self, event, arg1, arg2, arg3)
         StopSleep()
         pcall(CombatCheck)
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if rebuildAfterCombat then ns.RebuildTracked() end -- (your spells changed during the fight)
         scanDirty = true
         -- (a second later: buffs are readable again and the scan has caught up)
         C_Timer.After(1, function()

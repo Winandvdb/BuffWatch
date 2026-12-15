@@ -1,5 +1,18 @@
 # Buff Sentinel
 
+## 1.5.3
+- Other profession cooldowns: a warning and a bar when Mooncloth, the Salt Shaker or Dedicated Study (the Legacy
+  talent) is off cooldown again, each with its own timer in `/bsent transmutes` (alias `/bsent cds`). Click the bar
+  to open Mooncloth in Tailoring (again to make it), use the Salt Shaker, or cast Dedicated Study. Option "Other
+  profession cooldown warning" (`/bsent transmutes other` toggles it).
+  Only cooldowns you can make count: Mooncloth and Dedicated Study when you know the spell, the Salt Shaker when
+  you carry it (or have used it) and have Leatherworking 250 or more.
+- Fixed: your own buffs (armors, Aspects, Inner Fire ...) could stop being tracked after a fight when your spells
+  changed during it. Spell changes in combat are now picked up once the fight is over.
+- Fixed: after logging in during the sleeping bag's cooldown, its bar could show a time of over a thousand hours.
+- Fixed: clicking the Mooncloth bar with the Alchemy window open (or a transmute bar with Tailoring open) tried to
+  make it from the wrong window. It now opens the recipe in its own profession first; click again to make it.
+
 ## 1.5.2
 - One-hour transmutes: Iron to Gold and Mithril to Truesilver have a one-hour cooldown of their own on Forever (they
   were treated as 2 days). Each now gets its own timer, bar and line in `/bsent transmutes`, never merged with the

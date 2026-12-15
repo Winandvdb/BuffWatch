@@ -120,13 +120,15 @@ function ns.CreateOptions()
             "Warn when the long alchemy transmute cooldown is over (Arcanite, the elemental transmutes, Refined Scale of Onyxia and Legionite share it), checked every 10 seconds and at login, held during combat. A bar stays in the frame until you transmute again. Each transmute is remembered per character once you cast it, and its cooldown keeps running while you're offline. /bsent transmutes shows the timers.\n\nIron to Gold and Mithril to Truesilver have a one-hour cooldown of their own: see the next option.")
         AddCheckbox("transmuteHourWarn", "One-hour transmute warning",
             "Warn, and show a bar, when Transmute: Iron to Gold or Mithril to Truesilver is off its one-hour cooldown again. Each has its own timer, separate from the long transmute cooldown. /bsent transmutes hour toggles it.")
+        AddCheckbox("profCdWarn", "Other profession cooldown warning",
+            "Warn, and show a bar, when Mooncloth (Tailoring), the Salt Shaker (Leatherworking) or Dedicated Study (the Legacy talent) is off cooldown again. Each has its own timer, kept per character while you're offline too. Click the bar (out of combat) to open Mooncloth in Tailoring (again to make it), use the Salt Shaker, or cast Dedicated Study. /bsent transmutes other toggles it.")
 
         AddHeader("Display")
         AddCheckbox("onlyWhenNeeded", "Only show when needed",
             "Hide the bars of buffs that are fine. A bar appears when a buff is missing or below the warning time. While this panel is open, or the frame is unlocked, all bars are shown.")
         AddCheckbox("showMissing", "Show missing buffs", "Show a red bar for each tracked buff you don't have.")
         AddCheckbox("clickable", "Click a bar to fix it",
-            "Out of combat, click a bar to fix it when it's clear what to do: cast your own buff on yourself (armors, Inner Fire, Aspects, tracking, your class's blessing, Fortitude ...), use the sleeping bag or Elemental Attractor / Arcane Censer, equip the Argent Dawn Commission, or put the poison or oil that was on a weapon back on (if it's in your bags). A ready transmute bar opens the transmute in Alchemy; click again to make it. Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable (Buff Sentinel can't know which one you want). During combat bars can't be clicked.")
+            "Out of combat, click a bar to fix it when it's clear what to do: cast your own buff on yourself (armors, Inner Fire, Aspects, tracking, your class's blessing, Fortitude ...), use the sleeping bag or Elemental Attractor / Arcane Censer, equip the Argent Dawn Commission, or put the poison or oil that was on a weapon back on (if it's in your bags). A ready transmute or Mooncloth bar opens it in its profession; click again to make it. A ready Salt Shaker or Dedicated Study bar uses or casts it. Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable (Buff Sentinel can't know which one you want). During combat bars can't be clicked.")
         AddCheckbox("sleepTimer", "Sleeping bag timer",
             "While you sleep in the Cozy Sleeping Bag: how long you've slept, your stacks and a countdown to the next stack. The countdown learns the time between stacks from what it sees (shows 'learning' until then). At 3/3 stacks it shows how long Well-Rested lasts, as sleeping now refreshes it. Getting up (no longer resting) or combat ends the timer.")
         AddCheckbox("locked", "Lock frame", "Unlock to drag the frame somewhere else (all bars are shown while unlocked).")
@@ -196,7 +198,7 @@ local function ShowHelp()
     print("  /bsent undo            - track the group you last hid (Alt+Right-click on a bar hides a group)")
     print("  /bsent sleepreset      - forget the learned sleeping bag stack timings")
     print("  /bsent castlog         - for 2 min, print casts, buffs, resting and the bag (to debug the sleep timer)")
-    print("  /bsent transmutes      - transmute cooldowns; add all | arcanite | off to set the warning, hour to toggle the one-hour ones, show to unhide, forget to clear")
+    print("  /bsent transmutes      - transmute and other profession cooldowns; add all | arcanite | off to set the transmute warning, hour to toggle the one-hour ones, other for Mooncloth / Salt Shaker / Dedicated Study, show to unhide, forget to clear")
     print("  /bsent whisper         - the whisper asking for buffs; add click | readycheck | off to set when, or a new text (%s = the buffs), or reset")
     print("  /bsent weapons       - what the game reports for your weapon enchants")
     print("  /bsent reset           - reset position and settings (added buff names are kept)")
@@ -262,7 +264,7 @@ SlashCmdList.BUFFSENTINEL = function(msg)
     elseif cmd == "sleepreset" then
         ns.g.sleepFirst, ns.g.sleepInterval = nil, nil
         Print("sleeping bag timings forgotten; they are learned again on your next sleep.")
-    elseif cmd == "transmutes" or cmd == "transmute" or cmd == "tm" then
+    elseif cmd == "transmutes" or cmd == "transmute" or cmd == "tm" or cmd == "cds" or cmd == "cooldowns" then
         local arg = rest:lower()
         if arg == "all" or arg == "arcanite" or arg == "off" then
             SetOption("transmuteWarn", arg)
@@ -271,6 +273,10 @@ SlashCmdList.BUFFSENTINEL = function(msg)
             local on = ns.db.transmuteHourWarn == false
             SetOption("transmuteHourWarn", on)
             Print("one-hour transmute warning (Iron to Gold, Mithril to Truesilver): " .. (on and "on" or "off") .. ".")
+        elseif arg == "other" then
+            local on = ns.db.profCdWarn == false
+            SetOption("profCdWarn", on)
+            Print("other profession cooldown warning (Mooncloth, Salt Shaker, Dedicated Study): " .. (on and "on" or "off") .. ".")
         elseif arg == "show" then
             ns.Transmutes.ShowAll()
             ns.Update()

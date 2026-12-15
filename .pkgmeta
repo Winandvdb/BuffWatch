@@ -3,3 +3,6 @@ package-as: BuffSentinel
 manual-changelog:
   filename: CHANGELOG.md
   markup-type: markdown
+
+ignore:
+  - tests # (the test harness: not part of the addon)
