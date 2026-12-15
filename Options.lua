@@ -278,14 +278,14 @@ SlashCmdList.BUFFSENTINEL = function(msg)
             SetOption("profCdWarn", on)
             Print("other profession cooldown warning (Mooncloth, Salt Shaker, Dedicated Study): " .. (on and "on" or "off") .. ".")
         elseif arg == "show" then
-            ns.Transmutes.ShowAll()
+            ns.ProfCooldowns.ShowAll()
             ns.Update()
             Print("every hidden transmute is shown again.")
         elseif arg == "forget" then
-            ns.Transmutes.Forget()
+            ns.ProfCooldowns.Forget()
             Print("remembered transmutes forgotten on this character.")
         else
-            ns.Transmutes.Report()
+            ns.ProfCooldowns.Report()
         end
     elseif cmd == "whisper" or cmd == "whispers" then
         local arg = rest:lower()

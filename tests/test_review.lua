@@ -5,7 +5,7 @@ local T = {}
 local function test(name, fn) T[#T + 1] = { name = name, fn = fn } end
 
 -- Model: in combat C_Spell.GetSpellInfo returns nothing (the addon's own
--- comment in KnowsSpellCached says spell info can be hidden in combat).
+-- comment in KnowsSpellCached, Scan.lua, says spell info can be hidden in combat).
 test("review 1: a self buff stays tracked after SPELLS_CHANGED in combat", function(W)
     local C = W.new{ class = "MAGE", level = 60 }
     C:learn("Frost Armor", 168)
@@ -34,7 +34,7 @@ test("review 1: a spell learned during combat counts once the fight is over", fu
 end)
 
 -- Model: an item cooldown that started before the client did reports its
--- start 2^32 ms ahead (the same as the spell cooldowns Transmutes.lua handles).
+-- start 2^32 ms ahead (the same as the spell cooldowns ProfCooldowns.lua handles).
 test("review 2: sleeping bag cooldown from before login reads right", function(W)
     local C = W.new{ class = "MAGE", level = 20 } -- (leveling: the sleeping bag is tracked)
     C:item(211527, "Cozy Sleeping Bag", { spell = { name = "Cozy Sleeping Bag", id = 429955 },

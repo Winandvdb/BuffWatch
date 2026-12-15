@@ -79,11 +79,29 @@ dungeons & raids, outside them, always ...) and which buffs count. Move the bars
 | `/bsent whisper [click/readycheck/off/reset/<text>]` | when to whisper for buffs, or the whisper text |
 | `/bsent lock` / `unlock` / `reset` | frame and settings |
 
+## Files
+| File | What's in it |
+| --- | --- |
+| `Util.lua` | helpers every file uses: secret-safe reads, cooldowns, items, spells |
+| `Data.lua` | the buff groups (`ns.CATEGORIES`) and when each is tracked |
+| `Weapons.lua` | weapon enchants and poisons (API, else the tooltip) |
+| `Whispers.lua` | who in your group gives which buff, and whispering them |
+| `Sleep.lua` | the sleeping bag: its buff, the sleep timer, `/bsent castlog` |
+| `Scan.lua` | which groups apply to you, and reading your buffs |
+| `Bars.lua` | the frame, the bars and their click buttons |
+| `Core.lua` | settings, what's on here, warnings, lost on death, the list of bars, events |
+| `ProfCooldowns.lua` | transmutes and the other profession cooldowns, one record each |
+| `Reals.lua` | Tarnished Undermine Reals |
+| `Options.lua`, `EditMode.lua` | the options panel, `/bsent`, Edit Mode |
+
+They load in that order (`BuffSentinel.toc`) and reach each other through the addon's namespace (`ns`).
+
 ## Tests
 With [LuaJIT](https://luajit.org) installed, run `luajit tests/run.lua` in this folder. It checks that every file
 compiles and uses only known globals, then plays scenarios against a fake WoW client (`tests/wow.lua`): buffs
-running low, combat, death, whispers, poisons, profession cooldowns, Undermine Reals and the slash commands. The
-fake only models the game, so in-game checks are still needed. The `tests` folder isn't packaged.
+running low, combat, death, the sleep timer, tracking, whispers, poisons, profession cooldowns, Undermine Reals and
+the slash commands. The fake only models the game, so in-game checks are still needed. The `tests` folder isn't
+packaged.
 
 ## Adding buffs
 Everything lives in one table in `Data.lua` (`ns.CATEGORIES`): a buff group is a list of buff names (or spell IDs)

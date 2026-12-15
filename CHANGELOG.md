@@ -12,6 +12,8 @@
 - Fixed: after logging in during the sleeping bag's cooldown, its bar could show a time of over a thousand hours.
 - Fixed: clicking the Mooncloth bar with the Alchemy window open (or a transmute bar with Tailoring open) tried to
   make it from the wrong window. It now opens the recipe in its own profession first; click again to make it.
+- The code is split into more files (nothing changes in game). After updating, restart the game: a `/reload`
+  doesn't load new files.
 
 ## 1.5.2
 - One-hour transmutes: Iron to Gold and Mithril to Truesilver have a one-hour cooldown of their own on Forever (they

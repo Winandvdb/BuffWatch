@@ -10,7 +10,7 @@ local only = arg and arg[1]
 
 local allOk = require("check").run(root, W.tocFiles())
 
-local SUITES = { "test_core", "test_weapons", "test_profcd", "test_reals", "test_options", "test_review" }
+local SUITES = { "test_core", "test_features", "test_weapons", "test_profcd", "test_reals", "test_options", "test_review" }
 local pass, fail, known = 0, 0, 0
 for _, suite in ipairs(SUITES) do
     for _, t in ipairs(require(suite)) do

@@ -9,10 +9,15 @@
 ## SavedVariables: BuffSentinelGlobal
 ## SavedVariablesPerCharacter: BuffSentinelDB
 
+Util.lua
 Data.lua
 Weapons.lua
+Whispers.lua
+Sleep.lua
+Scan.lua
+Bars.lua
 Core.lua
-Transmutes.lua
+ProfCooldowns.lua
 Reals.lua
 Options.lua
 EditMode.lua

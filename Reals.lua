@@ -87,10 +87,7 @@ local function InInstance()
     return ok and Readable(itype) and (itype == "party" or itype == "raid")
 end
 
-local function IsDead(u)
-    local ok, dead = pcall(UnitIsDeadOrGhost, u)
-    return ok and Readable(dead) and dead and true or false
-end
+local IsDead = ns.IsDead
 
 local function SafeGUID(u)
     local ok, guid = pcall(UnitGUID, u)

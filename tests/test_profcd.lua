@@ -177,6 +177,72 @@ test("the other-cooldowns option hides only those", function(W)
     W.ok(C:said("other profession cooldown warning (Mooncloth, Salt Shaker, Dedicated Study): off"), "said")
 end)
 
+local AIR_TO_FIRE = 17559
+
+-- an alchemist who also knows a second transmute on the shared long cooldown
+local function twoLong(W)
+    local C = alchemist(W.new())
+    C:learn("Transmute: Air to Fire", AIR_TO_FIRE)
+    C.recipes[AIR_TO_FIRE] = "Alchemy"
+    return C
+end
+
+test("transmutes on the shared cooldown make one bar and one warning", function(W)
+    local C = twoLong(W)
+    C:login()
+    C:advance(5)
+    W.ok(C:bar("Transmute: Arcanite, Air to Fire"), "one bar: " .. C:barLabels())
+    W.ok(C:bar("Transmute: Iron to Gold"), "the one-hour one apart: " .. C:barLabels())
+    W.ok(C:warned("Transmute: Arcanite, Air to Fire; Transmute: Iron to Gold off cooldown")
+        or C:warned("Transmute: Iron to Gold; Transmute: Arcanite, Air to Fire off cooldown"),
+        "got: " .. table.concat(C.warnings, " | "))
+    -- one cast starts the shared cooldown for both
+    C.spells[ARCANITE].cd = { start = C.now, dur = 2 * DAY }
+    C.spells[AIR_TO_FIRE].cd = { start = C.now, dur = 2 * DAY }
+    C:cast(ARCANITE)
+    C:advance(2)
+    W.no(C:bar("Arcanite") or C:bar("Air to Fire"), "both on cooldown: " .. C:barLabels())
+    local r = report(C)
+    W.ok(r:find("  Transmute: Arcanite, Air to Fire: 1 day 23:59", 1, true), "one line: " .. r)
+    W.ok(r:find("  Transmute: Iron to Gold (1-hour cooldown): ready", 1, true), "hour: " .. r)
+    W.ok(r:find("transmute warning: all, one-hour ones: on, other cooldowns: on", 1, true), "header: " .. r)
+end)
+
+test("transmute warning: arcanite only, or off", function(W)
+    local C = twoLong(W)
+    C:login()
+    C:slash("transmutes arcanite")
+    C:advance(0.5)
+    W.ok(C:bar("Transmute: Arcanite"), "Arcanite: " .. C:barLabels())
+    W.no(C:bar("Air to Fire"), "not Air to Fire: " .. C:barLabels())
+    W.ok(C:bar("Iron to Gold"), "the one-hour one stays: " .. C:barLabels())
+    C:slash("transmutes off")
+    C:advance(0.5)
+    W.no(C:bar("Arcanite"), "off: " .. C:barLabels())
+    W.ok(C:bar("Iron to Gold"), "the one-hour one still stays: " .. C:barLabels())
+    C:slash("transmutes hour")
+    C:advance(0.5)
+    W.no(C:bar("Iron to Gold"), "hour off: " .. C:barLabels())
+end)
+
+test("a transmute you don't know isn't listed, even on the shared cooldown", function(W)
+    local C = alchemist(W.new())
+    C:learn("Transmute: Air to Fire", AIR_TO_FIRE, { known = false })
+    C:login()
+    C:advance(5)
+    W.no(C:bar("Air to Fire"), "bars: " .. C:barLabels())
+    W.no(report(C):find("Air to Fire", 1, true), "not in the report")
+end)
+
+test("a hidden transmute says so in the report", function(W)
+    local C = alchemist(W.new())
+    C:login()
+    C:altRightClick("Transmute: Arcanite")
+    W.ok(report(C):find("  Transmute: Arcanite: ready (hidden)", 1, true), "hidden: " .. report(C))
+    C:slash("transmutes show")
+    W.no(report(C):find("(hidden)", 1, true), "shown again")
+end)
+
 test("Alt+Right-click hides one transmute bar; undo brings it back", function(W)
     local C = alchemist(W.new())
     C:login()

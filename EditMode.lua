@@ -10,9 +10,7 @@ local _, ns = ...
 if not EditModeManagerFrame then return end
 
 local HIGHLIGHT, SELECTED = "editmode-actionbar-highlight-nineslice", "editmode-actionbar-selected-nineslice"
-local function HasAtlas(name)
-    return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
-end
+local HasAtlas = ns.HasAtlas
 if not HasAtlas(HIGHLIGHT .. "-corner") then return end -- no Edit Mode art: /bsent unlock still works
 local HAS_SELECTED = HasAtlas(SELECTED .. "-corner")
 
