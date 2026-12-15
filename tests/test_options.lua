@@ -3,11 +3,9 @@ local T = {}
 local function test(name, fn) T[#T + 1] = { name = name, fn = fn } end
 
 local COMMANDS = {
-    "", "options", "status", "auras", "test", "test", "unlock", "lock", "transmutes", "transmutes hour",
-    "transmutes hour", "transmutes other", "transmutes other", "transmutes arcanite", "transmutes all",
-    "transmutes show", "cds", "whisper", "whisper readycheck", "whisper Hey, %s please?", "whisper reset",
+    "", "options", "status", "auras", "test", "test", "unlock", "lock", "cooldowns", "transmutes", "cds", "whisper", "whisper readycheck", "whisper Hey, %s please?", "whisper reset",
     "whisper click", "weapons", "here food", "add food Tasty Treat", "remove food Tasty Treat", "undo",
-    "sleepreset", "castlog", "castlog", "transmutes forget", "reset", "nonsense",
+    "sleepreset", "castlog", "castlog", "cooldowns forget", "reset", "nonsense",
 }
 
 test("every slash command runs without an error", function(W)
@@ -56,7 +54,7 @@ test("an added buff name counts for its group", function(W)
     W.no(C:bar("Food"), "counts: " .. C:barLabels())
 end)
 
-test("reset keeps transmute timers and today's Reals", function(W)
+test("reset keeps cooldown timers and today's Reals, ticks everything again", function(W)
     local C = W.new()
     C:learn("Transmute: Arcanite", 17187)
     C:login()
@@ -65,11 +63,36 @@ test("reset keeps transmute timers and today's Reals", function(W)
     C:advance(2)
     local db = C.env.BuffSentinelDB
     db.realsToday["baron rivendare"] = C:time() + 3600
+    db.buffOn["transmute:Transmute: Arcanite"] = false
+    C.ns.SetOption("mode_transmute", "off")
     C:slash("unlock")
     C:slash("reset")
     W.eq(db.locked, true, "settings back to default")
-    W.ok(db.transmutes[17187], "transmute timer kept")
+    W.ok(db.cdReady[17187], "cooldown timer kept")
+    W.eq(db.mode_transmute, "always", "cooldown group on again")
+    W.ok(db.buffOn["transmute:Transmute: Arcanite"] ~= false, "ticked again")
     W.ok(db.realsToday["baron rivendare"], "Real kept")
+end)
+
+test("the options panel builds both list pages without an error", function(W)
+    for _, class in ipairs({ "MAGE", "ROGUE", "PALADIN" }) do
+        local C = W.new{ class = class }
+        C:login()
+        W.no(C:said("could not create the options panel"), class .. ": " .. table.concat(C.chat, " | "))
+    end
+end)
+
+test("every group key is unique and has a default When to track", function(W)
+    local C = W.new()
+    C:login()
+    local seen = {}
+    for _, list in ipairs({ C.ns.CATEGORIES, C.ns.COOLDOWNS }) do
+        for _, cat in ipairs(list) do
+            W.no(seen[cat.key], "twice: " .. cat.key)
+            seen[cat.key] = true
+            W.ok(C.env.BuffSentinelDB["mode_" .. cat.key], "mode for " .. cat.key)
+        end
+    end
 end)
 
 return T

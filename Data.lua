@@ -12,6 +12,7 @@ ns.MODES = {
     { "leveling_instances", "Leveling + dungeons & raids" },
     { "instances",          "Dungeons & raids" },
     { "world",              "Outside dungeons & raids" },
+    { "dungeons",           "Dungeons only" },
     { "raids",              "Raids only" },
     { "always",             "Always" },
 }
@@ -100,10 +101,10 @@ ns.CATEGORIES = {
       names = { "Find Herbs", "Find Minerals", "Find Fish", "Find Treasure" } },
 
     -- WoW Forever: Unstable Magic ------------------------------------------
-    { key = "attractor", label = "Magical Awareness (Unstable Magic)", mode = "instances",
+    { key = "attractor", label = "Magical Awareness (Unstable Magic)", mode = "dungeons",
       items = { 281371, 275730 }, -- Elemental Attractor (Horde), Arcane Censer (Alliance)
       icon = "Interface\\Icons\\Spell_Arcane_Arcane04",
-      tip = "The 2-hour buff from the Elemental Attractor / Arcane Censer that lets you collect Motes of Unstable Magic. Only while you carry one of them. By default in every dungeon and raid; to limit it to the dungeons where motes drop, stand in one and type /bsent here attractor (again to remove it).",
+      tip = "The 2-hour buff from the Elemental Attractor / Arcane Censer that lets you collect Motes of Unstable Magic. Only while you carry one of them. By default in every dungeon (not raids); to limit it to the dungeons where motes drop, stand in one and type /bsent here attractor (again to remove it).",
       names = { "Magical Awareness" },
       ids = { 1297774 } },
 
@@ -267,6 +268,100 @@ for _, cat in ipairs(ns.CATEGORIES) do
     if cat.item and not cat.items then cat.items = { cat.item } end -- (one form for the code)
 end
 
+---------------------------------------------------------------------------
+-- Cooldown groups (ProfCooldowns.lua): a warning and a bar when a cooldown is
+-- over, until you use it again. Set up like the buff groups: each has its own
+-- "When to track" in the options (Cooldowns page), a tick per cooldown when it
+-- has more than one, and Alt+Right-click on its bar turns it off. Fields:
+--   key, label, icon, tip, mode, classes - as for the buff groups (mode
+--               defaults to "always")
+--   shared    - the cooldowns in the group share one timer (using one starts
+--               them all): one bar and one warning for all of them.
+--               Without it every cooldown has its own bar and timer.
+--   spells    - the cooldowns, each:
+--     id      its spell (an item's: the item's spell); nil = found in game by name
+--     name    its name (shown when the game's can't be read; finds the ones without an id)
+--     cd      seconds, used until the game reports the cooldown
+--     recipe  made in this profession (ns.PROFESSIONS): its bar opens the recipe,
+--             the next click makes it
+--     item    used, not made: its bar uses the item (and the cooldown is the item's)
+--     skill   { profession, rank } needed to use it: without it, it's never yours
+--     savedAs (no id) where the spell ID found in game is remembered (BuffSentinelGlobal)
+--     (no recipe or item: a spell, its bar casts it)
+-- A cooldown counts once it's yours: used once, seen in your profession window,
+-- known as a spell, or (an item) carried with the skill it needs.
+---------------------------------------------------------------------------
+ns.PROFESSIONS = {
+    alchemy        = { name = "Alchemy",        line = 171 },
+    tailoring      = { name = "Tailoring",      line = 197 },
+    leatherworking = { name = "Leatherworking", line = 165 },
+}
+local ALCHEMY, TAILORING, LEATHERWORKING = ns.PROFESSIONS.alchemy, ns.PROFESSIONS.tailoring, ns.PROFESSIONS.leatherworking
+
+-- On Forever (spell category 310 "Transmute - Alchemy", wago SpellCategories /
+-- SpellCooldowns, as checked for OneForAll on 03.12.2026) Arcanite, the
+-- elemental transmutes, Refined Scale of Onyxia and Legionite share one long
+-- cooldown; Iron to Gold and Mithril to Truesilver have an hour of their own each.
+ns.COOLDOWNS = {
+    { key = "transmute", label = "Transmutes (shared cooldown)", shared = true,
+      icon = "Interface\\Icons\\INV_Misc_Stonetablet_05",
+      tip = "The long alchemy transmute cooldown that Arcanite, the elemental transmutes, Refined Scale of Onyxia and Legionite share: one bar for all of them. Untick the ones you don't want named (for example to only hear about Arcanite).",
+      spells = {
+          { id = 17187,   name = "Transmute: Arcanite",         cd = 172800, recipe = ALCHEMY },
+          { id = 17559,   name = "Transmute: Air to Fire",      cd = 86400,  recipe = ALCHEMY },
+          { id = 17560,   name = "Transmute: Fire to Earth",    cd = 86400,  recipe = ALCHEMY },
+          { id = 17561,   name = "Transmute: Earth to Water",   cd = 86400,  recipe = ALCHEMY },
+          { id = 17562,   name = "Transmute: Water to Air",     cd = 86400,  recipe = ALCHEMY },
+          { id = 17563,   name = "Transmute: Undeath to Water", cd = 86400,  recipe = ALCHEMY },
+          { id = 17564,   name = "Transmute: Water to Undeath", cd = 86400,  recipe = ALCHEMY },
+          { id = 17565,   name = "Transmute: Life to Earth",    cd = 86400,  recipe = ALCHEMY },
+          { id = 17566,   name = "Transmute: Earth to Life",    cd = 86400,  recipe = ALCHEMY },
+          { id = 22430,   name = "Refined Scale of Onyxia",     cd = 172800, recipe = ALCHEMY },
+          { id = 1317279, name = "Transmute: Legionite",        cd = 172800, recipe = ALCHEMY },
+      } },
+
+    { key = "transmute1h", label = "One-hour transmutes",
+      icon = "Interface\\Icons\\Trade_Alchemy",
+      tip = "Iron to Gold and Mithril to Truesilver: a one-hour cooldown each, apart from the long transmute cooldown.",
+      spells = {
+          { id = 11479, name = "Transmute: Iron to Gold",          cd = 3600, recipe = ALCHEMY },
+          { id = 11480, name = "Transmute: Mithril to Truesilver", cd = 3600, recipe = ALCHEMY },
+      } },
+
+    { key = "mooncloth", label = "Mooncloth",
+      icon = "Interface\\Icons\\Trade_Tailoring",
+      tip = "Tailoring, a 4-day cooldown. Its bar opens Mooncloth in Tailoring; click again to make it.",
+      spells = { { id = 18560, name = "Mooncloth", cd = 345600, recipe = TAILORING } } },
+
+    { key = "saltshaker", label = "Salt Shaker",
+      icon = "Interface\\Icons\\Trade_LeatherWorking",
+      tip = "Leatherworking 250, a 3-day cooldown. Only while you carry it. Its bar uses it.",
+      spells = { { id = 19566, name = "Salt Shaker", cd = 259200, item = 15846, skill = { LEATHERWORKING, 250 } } } },
+
+    { key = "study", label = "Dedicated Study",
+      icon = "Interface\\Icons\\INV_Misc_Book_09",
+      tip = "The Legacy talent: +1 to your lowest tradeskill, a 23-hour cooldown. Its bar casts it.",
+      spells = { { name = "Dedicated Study", cd = 82800, savedAs = "studyID" } } },
+}
+
+ns.COOLDOWN_BY_KEY = {}
+for gi, grp in ipairs(ns.COOLDOWNS) do
+    -- (buff groups and cooldown groups share one set of keys: "mode_<key>", Alt+Right-click)
+    assert(not ns.CATEGORY_BY_KEY[grp.key] and not ns.COOLDOWN_BY_KEY[grp.key], "Buff Sentinel: group key used twice: " .. grp.key)
+    ns.COOLDOWN_BY_KEY[grp.key] = grp
+    grp.mode = grp.mode or "always"
+    grp.names = {} -- (the per-cooldown ticks in the options, like a buff group's names)
+    for i, sp in ipairs(grp.spells) do
+        sp.group, sp.order = grp, gi * 1000 + i -- (bars and lists: in table order)
+        grp.names[i] = sp.name
+    end
+end
+
+-- A buff group or a cooldown group, by key.
+function ns.GroupByKey(key)
+    return ns.CATEGORY_BY_KEY[key] or ns.COOLDOWN_BY_KEY[key]
+end
+
 -- The buff names that count for this group for your class.
 function ns.CategoryNames(cat, class)
     if cat.nameSets then
@@ -305,5 +400,8 @@ ns.DEFAULT_CHANGES = {
     [2] = { -- 1.1: your own class's buffs everywhere instead of dungeons & raids only
         { old = "instances", applies = function(cat, class) return (cat.giver == class) or cat.self end },
     },
+    [3] = { -- Magical Awareness in dungeons only, not raids
+        { old = "instances", applies = function(cat) return cat.key == "attractor" end },
+    },
 }
-ns.DEFAULTS_VERSION = 2
+ns.DEFAULTS_VERSION = 3

@@ -3,7 +3,7 @@
 -- list of bars, and runs the settings, the update loop and the game events.
 -- The parts: Scan.lua reads your buffs, Sleep.lua the sleeping bag,
 -- Whispers.lua your group's buff givers, Bars.lua draws the bars, Weapons.lua
--- reads weapon enchants, ProfCooldowns.lua and Reals.lua run on their own.
+-- reads weapon enchants, ProfCooldowns.lua (the cooldown groups) and Reals.lua run on their own.
 -- (Files reach each other through ns. Each takes what the files before it in
 -- the TOC made when it loads; a file further down is reached when called.)
 local _, ns = ...
@@ -25,9 +25,6 @@ ns.DEFAULTS = {
     onlyWhenNeeded = true,  -- hide bars of buffs that are fine
     sleepTimer     = true,
     realWarn       = true,  -- Tarnished Undermine Real: left in the loot, or a boss that drops it not looted
-    transmuteWarn  = "all", -- alchemy transmute off its long (shared) cooldown: "all" / "arcanite" / "off"
-    transmuteHourWarn = true, -- the one-hour transmutes (Iron to Gold, Mithril to Truesilver) off cooldown
-    profCdWarn     = true,  -- other profession cooldowns (Mooncloth, Salt Shaker, Dedicated Study) off cooldown
     clickable      = true,  -- click a bar to cast / use / apply what it's missing (out of combat)
     whisperMode    = "click", -- whisper the giver of a missing group buff: "click" / "readycheck" (click + ready checks) / "off"
     whisperText    = "Hi! Could I have %s, please? Thanks!", -- %s = the buffs asked for
@@ -36,7 +33,7 @@ ns.DEFAULTS = {
     width          = 230,
     point          = { "CENTER", "UIParent", "CENTER", 0, -140 },
 }
--- "mode_<key>" defaults are added per class at login
+-- "mode_<key>" defaults (buff groups and cooldown groups) are added per class at login
 
 local db            -- this character's settings (BuffSentinelDB; also ns.db)
 local g             -- shared by all characters (BuffSentinelGlobal; also ns.g): added names/IDs, learned IDs, sleep timings
@@ -119,11 +116,13 @@ local function ModeOn(mode, ctx)
     elseif mode == "leveling" then return ctx.leveling
     elseif mode == "leveling_instances" then return ctx.leveling or ctx.dungeon or ctx.raid
     elseif mode == "instances" then return ctx.dungeon or ctx.raid
+    elseif mode == "dungeons" then return ctx.dungeon
     elseif mode == "raids" then return ctx.raid
     elseif mode == "world" then return not (ctx.dungeon or ctx.raid)
     end
     return false
 end
+ns.ModeOn = ModeOn
 
 local function CatOn(cat, ctx)
     if not ns.IsTracked(cat.key) then return false end
@@ -716,24 +715,17 @@ function ns.SetTest(on)
 end
 function ns.IsTest() return testMode end
 
--- Alt+Right-click on a bar: its group's "When to track" goes to Off.
--- /bsent undo puts the last one back.
+-- Alt+Right-click on a bar: its group's "When to track" goes to Off (a buff
+-- group or a cooldown group alike). /bsent undo puts the last one back.
 local lastHidden
 function ns.HideGroup(key)
-    -- (a transmute bar: only the transmute(s) on that bar are hidden)
-    if key:find("^transmute:") then
-        local names = ns.ProfCooldowns.Hide(key, true)
-        lastHidden = { transmute = key, label = names }
-        ns.Update()
-        Print(string.format("%s hidden (no bar or warning). |cffffff00/bsent undo|r brings it back, |cffffff00/bsent transmutes show|r shows every hidden transmute again.", names))
-        return
-    end
-    local cat = ns.CATEGORY_BY_KEY[key]
+    local cat = ns.GroupByKey(key)
     local k = "mode_" .. key
     if not cat or db[k] == "off" then return end
     lastHidden = { option = k, value = db[k], label = cat.label }
     ns.SetOption(k, "off")
-    Print(string.format("%s hidden (When to track: Off). |cffffff00/bsent undo|r brings it back, or change it in Esc > Options > AddOns > Buff Sentinel > Buff list.", cat.label))
+    Print(string.format("%s hidden (When to track: Off). |cffffff00/bsent undo|r brings it back, or change it in Esc > Options > AddOns > Buff Sentinel > %s.",
+        cat.label, ns.COOLDOWN_BY_KEY[key] and "Cooldowns" or "Buff list"))
 end
 
 function ns.UndoHide()
@@ -743,12 +735,7 @@ function ns.UndoHide()
     end
     local h = lastHidden
     lastHidden = nil
-    if h.transmute then
-        ns.ProfCooldowns.Hide(h.transmute, false)
-        ns.Update()
-    else
-        ns.SetOption(h.option, h.value)
-    end
+    ns.SetOption(h.option, h.value)
     Print(string.format("%s is on again.", h.label))
 end
 
@@ -825,8 +812,8 @@ function ns.WeaponsDebug() W.Debug() end
 local function InitDB()
     local isNew = type(BuffSentinelDB) ~= "table" -- (a new character starts on today's defaults)
     BuffSentinelDB = isNew and {} or BuffSentinelDB
-    for _, cat in ipairs(ns.CATEGORIES) do
-        ns.DEFAULTS["mode_" .. cat.key] = ns.DefaultMode(cat, playerClass)
+    for _, list in ipairs({ ns.CATEGORIES, ns.COOLDOWNS }) do
+        for _, cat in ipairs(list) do ns.DEFAULTS["mode_" .. cat.key] = ns.DefaultMode(cat, playerClass) end
     end
     for k, v in pairs(ns.DEFAULTS) do
         if BuffSentinelDB[k] == nil then
@@ -841,7 +828,7 @@ local function InitDB()
     g.extra = type(g.extra) == "table" and g.extra or {}
     g.learned = type(g.learned) == "table" and g.learned or {}
     g.instances = type(g.instances) == "table" and g.instances or {} -- group key -> { [instanceID] = name }
-    db.buffOn = type(db.buffOn) == "table" and db.buffOn or {}      -- "group:Buff Name" -> false when unticked
+    db.buffOn = type(db.buffOn) == "table" and db.buffOn or {}      -- "group:Name" -> false when unticked (buffs and cooldowns)
     db.scale = math.max(0.5, math.min(2, tonumber(db.scale) or 1))
     db.width = math.max(140, math.min(400, tonumber(db.width) or 230))
     db.warnMin = math.max(1, math.min(30, tonumber(db.warnMin) or 3))
@@ -865,20 +852,21 @@ local function InitDB()
     -- a mode name from an older or newer version: back to the default
     local valid = {}
     for _, m in ipairs(ns.MODES) do valid[m[1]] = true end
-    for _, cat in ipairs(ns.CATEGORIES) do
-        if not valid[db["mode_" .. cat.key]] then db["mode_" .. cat.key] = ns.DEFAULTS["mode_" .. cat.key] end
+    for _, list in ipairs({ ns.CATEGORIES, ns.COOLDOWNS }) do
+        for _, cat in ipairs(list) do
+            if not valid[db["mode_" .. cat.key]] then db["mode_" .. cat.key] = ns.DEFAULTS["mode_" .. cat.key] end
+        end
     end
 end
 
 function ns.ResetSettings()
     -- (in place: the options panel is bound to these tables)
-    local buffOn, transmutes, transmuteKnown, realsToday = db.buffOn, db.transmutes, db.transmuteKnown, db.realsToday
+    local buffOn, cdReady, cdKnown, realsToday = db.buffOn, db.cdReady, db.cdKnown, db.realsToday
     for k in pairs(db) do db[k] = nil end
     for k, v in pairs(ns.DEFAULTS) do db[k] = (type(v) == "table") and { unpack(v) } or v end
     wipe(buffOn)
     db.buffOn = buffOn
-    db.transmutes, db.transmuteKnown = transmutes or {}, transmuteKnown or {}
-    db.transmuteHidden = {} -- (hidden transmutes are a setting: shown again)
+    db.cdReady, db.cdKnown = cdReady or {}, cdKnown or {} -- (cooldown timers aren't settings: kept)
     db.realsToday = realsToday or {} -- (what you looted today isn't a setting: kept)
     db.defaultsVersion = ns.DEFAULTS_VERSION
     ns.RebuildTracked()

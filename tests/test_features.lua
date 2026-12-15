@@ -155,6 +155,26 @@ test("Argent Dawn Commission: only in its places, a click equips it", function(W
     W.eq(C.used[1], "item:12846", "equips it")
 end)
 
+test("Magical Awareness: dungeons only, not raids (old saves move over)", function(W)
+    local C = W.new{ class = "WARRIOR", level = 60 }
+    C:item(281371, "Elemental Attractor")
+    C:login()
+    C:enterInstance("raid", 409, "Molten Core")
+    C:advance(6)
+    W.no(C:bar("Magical Awareness"), "not in a raid: " .. C:barLabels())
+    C:enterInstance("party", 329, "Stratholme")
+    C:advance(6)
+    W.ok(C:bar("Magical Awareness"), "in a dungeon: " .. C:barLabels())
+    -- settings saved before: still on the old default "instances" -> moved
+    local saved = C:saved()
+    saved.db.mode_attractor, saved.db.defaultsVersion = "instances", 2
+    saved.db.mode_fort = "instances"
+    local C2 = W.new{ class = "WARRIOR", level = 60, saved = saved, time = C:time() }
+    C2:login()
+    W.eq(C2.env.BuffSentinelDB.mode_attractor, "dungeons", "moved to the new default")
+    W.eq(C2.env.BuffSentinelDB.mode_fort, "instances", "other groups untouched")
+end)
+
 test("/bsent here limits a group to the dungeon you're in", function(W)
     local C = W.new{ class = "WARRIOR", level = 60 }
     C:item(281371, "Elemental Attractor")

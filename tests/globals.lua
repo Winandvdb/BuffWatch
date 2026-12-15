@@ -8,7 +8,7 @@ return {
     },
     reads = {
         -- Lua
-        "_G", "ipairs", "math", "next", "pairs", "pcall", "print", "select", "string", "table", "tonumber",
+        "_G", "assert", "ipairs", "math", "next", "pairs", "pcall", "print", "select", "string", "table", "tonumber",
         "tostring", "type", "unpack", "time",
         -- WoW: saved variables, frames, UI
         "BuffSentinelDB", "BuffSentinelGlobal", "BackdropTemplateMixin", "CreateFrame", "UIParent", "WorldFrame",

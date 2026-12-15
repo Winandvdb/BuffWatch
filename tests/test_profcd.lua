@@ -1,4 +1,4 @@
--- Profession cooldowns: transmutes, Mooncloth, Salt Shaker, Dedicated Study.
+-- Cooldown groups (ns.COOLDOWNS): transmutes, Mooncloth, Salt Shaker, Dedicated Study.
 local T = {}
 local function test(name, fn) T[#T + 1] = { name = name, fn = fn } end
 
@@ -30,7 +30,7 @@ end
 
 local function report(C)
     C:clearLog()
-    C:slash("transmutes")
+    C:slash("cooldowns")
     return table.concat(C.chat, "\n")
 end
 
@@ -164,24 +164,37 @@ test("Dedicated Study not found by name: learned from the cast", function(W)
     W.ok(report(C):find("Dedicated Study: 22:59", 1, true), "23 h timer")
 end)
 
-test("the other-cooldowns option hides only those", function(W)
+test("a cooldown group set to Off hides only its own bars", function(W)
     local C = W.new()
     alchemist(C)
     C:learn("Mooncloth", MOONCLOTH)
     C:login()
     W.ok(C:bar("Mooncloth") and C:bar("Arcanite"), "both: " .. C:barLabels())
-    C:slash("transmutes other")
+    C.ns.SetOption("mode_mooncloth", "off")
     C:advance(0.5)
     W.no(C:bar("Mooncloth"), "Mooncloth hidden: " .. C:barLabels())
     W.ok(C:bar("Arcanite"), "Arcanite stays")
-    W.ok(C:said("other profession cooldown warning (Mooncloth, Salt Shaker, Dedicated Study): off"), "said")
+    W.ok(report(C):find("  Mooncloth: ready (off)", 1, true), "listed as off: " .. report(C))
+end)
+
+test("a cooldown group's When to track: Outside dungeons & raids", function(W)
+    local C = alchemist(W.new())
+    C:login()
+    C.ns.SetOption("mode_transmute", "world")
+    C:advance(0.5)
+    W.ok(C:bar("Transmute: Arcanite"), "outside: " .. C:barLabels())
+    C:enterInstance("raid", 409, "Molten Core")
+    C:advance(1)
+    W.no(C:bar("Arcanite"), "in a raid: " .. C:barLabels())
+    W.ok(C:bar("Iron to Gold"), "the other group (Always) stays: " .. C:barLabels())
+    W.ok(report(C):find("  Transmute: Arcanite: ready (off here)", 1, true), "off here: " .. report(C))
 end)
 
 local AIR_TO_FIRE = 17559
 
 -- an alchemist who also knows a second transmute on the shared long cooldown
-local function twoLong(W)
-    local C = alchemist(W.new())
+local function twoLong(W, opts)
+    local C = alchemist(W.new(opts))
     C:learn("Transmute: Air to Fire", AIR_TO_FIRE)
     C.recipes[AIR_TO_FIRE] = "Alchemy"
     return C
@@ -204,25 +217,81 @@ test("transmutes on the shared cooldown make one bar and one warning", function(
     W.no(C:bar("Arcanite") or C:bar("Air to Fire"), "both on cooldown: " .. C:barLabels())
     local r = report(C)
     W.ok(r:find("  Transmute: Arcanite, Air to Fire: 1 day 23:59", 1, true), "one line: " .. r)
-    W.ok(r:find("  Transmute: Iron to Gold (1-hour cooldown): ready", 1, true), "hour: " .. r)
-    W.ok(r:find("transmute warning: all, one-hour ones: on, other cooldowns: on", 1, true), "header: " .. r)
+    W.ok(r:find("  Transmute: Iron to Gold: ready", 1, true), "hour: " .. r)
+    W.ok(r:find("cooldowns (choose which ones warn", 1, true), "header: " .. r)
 end)
 
-test("transmute warning: arcanite only, or off", function(W)
+test("an unticked cooldown is left out of its shared bar; group Off hides it", function(W)
     local C = twoLong(W)
     C:login()
-    C:slash("transmutes arcanite")
+    C.env.BuffSentinelDB.buffOn["transmute:Transmute: Air to Fire"] = false -- (its tick on the Cooldowns page)
     C:advance(0.5)
     W.ok(C:bar("Transmute: Arcanite"), "Arcanite: " .. C:barLabels())
     W.no(C:bar("Air to Fire"), "not Air to Fire: " .. C:barLabels())
     W.ok(C:bar("Iron to Gold"), "the one-hour one stays: " .. C:barLabels())
-    C:slash("transmutes off")
+    C.ns.SetOption("mode_transmute", "off")
     C:advance(0.5)
     W.no(C:bar("Arcanite"), "off: " .. C:barLabels())
     W.ok(C:bar("Iron to Gold"), "the one-hour one still stays: " .. C:barLabels())
-    C:slash("transmutes hour")
+    C.ns.SetOption("mode_transmute1h", "off")
     C:advance(0.5)
     W.no(C:bar("Iron to Gold"), "hour off: " .. C:barLabels())
+end)
+
+-- saved variables from 1.5.2: three options, a hidden list and the old timer tables
+local function oldSave(C, fields)
+    local saved = C:saved()
+    for k, v in pairs(fields) do saved.db[k] = v end
+    saved.db.cdReady, saved.db.cdKnown = nil, nil
+    for k in pairs(saved.db) do
+        if k:find("^mode_transmute") or k == "mode_mooncloth" or k == "mode_saltshaker" or k == "mode_study" then
+            saved.db[k] = nil
+        end
+    end
+    return saved
+end
+
+test("old settings carry over: arcanite only, one-hour off, other off, timers", function(W)
+    local C = twoLong(W)
+    C:learn("Mooncloth", MOONCLOTH)
+    C:login()
+    local saved = oldSave(C, {
+        transmuteWarn = "arcanite", transmuteHourWarn = false, profCdWarn = false,
+        transmutes = { [ARCANITE] = C:time() - 60, [AIR_TO_FIRE] = C:time() - 60, [MOONCLOTH] = C:time() + DAY },
+        transmuteKnown = { [ARCANITE] = true, [AIR_TO_FIRE] = true, [MOONCLOTH] = true },
+    })
+    local C2 = twoLong(W, { saved = saved, time = C:time() })
+    C2:learn("Mooncloth", MOONCLOTH)
+    C2.spells[MOONCLOTH].cd = { start = C2.now - 1, dur = DAY } -- (still on cooldown)
+    C2:login()
+    C2:advance(1)
+    local db = C2.env.BuffSentinelDB
+    W.eq(db.mode_transmute1h, "off", "one-hour transmutes off")
+    W.eq(db.mode_mooncloth, "off", "Mooncloth off")
+    W.eq(db.mode_study, "off", "Dedicated Study off")
+    W.eq(db.mode_transmute, "always", "transmutes on")
+    W.eq(db.buffOn["transmute:Transmute: Air to Fire"], false, "only Arcanite ticked")
+    W.ok(db.buffOn["transmute:Transmute: Arcanite"] ~= false, "Arcanite ticked")
+    W.ok(db.cdReady[MOONCLOTH], "timer kept")
+    W.eq(db.transmuteWarn, nil, "old option gone")
+    W.eq(db.transmutes, nil, "old table gone")
+    W.ok(C2:bar("Transmute: Arcanite"), "bars: " .. C2:barLabels())
+    W.no(C2:bar("Air to Fire") or C2:bar("Iron to Gold"), "bars: " .. C2:barLabels())
+end)
+
+test("old settings carry over: transmutes off, a hidden transmute", function(W)
+    local C = alchemist(W.new())
+    C:login()
+    local C2 = alchemist(W.new{ saved = oldSave(C, { transmuteWarn = "off", transmuteHidden = { [IRON_TO_GOLD] = true } }),
+                                time = C:time() })
+    C2:login()
+    C2:advance(1)
+    local db = C2.env.BuffSentinelDB
+    W.eq(db.mode_transmute, "off", "transmutes off")
+    W.eq(db.mode_transmute1h, "always", "one-hour group on")
+    W.eq(db.buffOn["transmute1h:Transmute: Iron to Gold"], false, "the hidden one unticked")
+    W.eq(db.transmuteHidden, nil, "old list gone")
+    W.no(C2:bar("Arcanite") or C2:bar("Iron to Gold"), "bars: " .. C2:barLabels())
 end)
 
 test("a transmute you don't know isn't listed, even on the shared cooldown", function(W)
@@ -234,16 +303,17 @@ test("a transmute you don't know isn't listed, even on the shared cooldown", fun
     W.no(report(C):find("Air to Fire", 1, true), "not in the report")
 end)
 
-test("a hidden transmute says so in the report", function(W)
+test("Alt+Right-click on a cooldown bar turns its group off, like a buff group", function(W)
     local C = alchemist(W.new())
     C:login()
     C:altRightClick("Transmute: Arcanite")
-    W.ok(report(C):find("  Transmute: Arcanite: ready (hidden)", 1, true), "hidden: " .. report(C))
-    C:slash("transmutes show")
-    W.no(report(C):find("(hidden)", 1, true), "shown again")
+    W.eq(C.env.BuffSentinelDB.mode_transmute, "off", "When to track: Off")
+    W.ok(C:said("Transmutes (shared cooldown) hidden"), "said")
+    W.ok(C:said("> Cooldowns"), "points at the Cooldowns page")
+    W.ok(report(C):find("  Transmute: Arcanite: ready (off)", 1, true), "listed as off: " .. report(C))
 end)
 
-test("Alt+Right-click hides one transmute bar; undo brings it back", function(W)
+test("Alt+Right-click hides one cooldown group's bar; undo brings it back", function(W)
     local C = alchemist(W.new())
     C:login()
     C:altRightClick("Transmute: Arcanite")

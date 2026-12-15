@@ -1,12 +1,22 @@
 # Buff Sentinel
 
 ## 1.5.3
-- Other profession cooldowns: a warning and a bar when Mooncloth, the Salt Shaker or Dedicated Study (the Legacy
-  talent) is off cooldown again, each with its own timer in `/bsent transmutes` (alias `/bsent cds`). Click the bar
-  to open Mooncloth in Tailoring (again to make it), use the Salt Shaker, or cast Dedicated Study. Option "Other
-  profession cooldown warning" (`/bsent transmutes other` toggles it).
-  Only cooldowns you can make count: Mooncloth and Dedicated Study when you know the spell, the Salt Shaker when
-  you carry it (or have used it) and have Leatherworking 250 or more.
+- More cooldowns: a warning and a bar when Mooncloth (Tailoring), the Salt Shaker (Leatherworking) or Dedicated
+  Study (the Legacy talent) is off cooldown again, each with its own timer. Click the bar to open Mooncloth in
+  Tailoring (again to make it), use the Salt Shaker, or cast Dedicated Study. Only cooldowns you can make count:
+  Mooncloth and Dedicated Study when you know the spell, the Salt Shaker when you carry it (or have used it) and
+  have Leatherworking 250 or more.
+- Cooldowns work like buffs now. Every cooldown group (transmutes on the shared cooldown, one-hour transmutes,
+  Mooncloth, Salt Shaker, Dedicated Study) has its own "When to track" on a new **Cooldowns** options page, with a
+  tick per cooldown, just like the Buff list; Alt+Right-click on a cooldown bar turns its group off (`/bsent undo`
+  brings it back). This replaces the options "Transmute ready warning" (All / Only Arcanite / Off) and "One-hour
+  transmute warning": your choices carry over (Only Arcanite = only Arcanite ticked). A new cooldown is one entry
+  in `ns.COOLDOWNS` (Data.lua).
+- `/bsent cooldowns` (or `cds`, `transmutes`) shows the timers; `/bsent cooldowns forget` clears them. The old
+  `all / arcanite / off / hour / show` arguments are gone: use the Cooldowns page.
+- The main options page is split into sections: Warnings, Checks, Bars, Frame, Group and loot.
+- New "When to track" choice: Dungeons only. Magical Awareness (Elemental Attractor / Arcane Censer) now uses it
+  by default, as motes don't drop in raids; if you never changed it, it moves over by itself.
 - Fixed: your own buffs (armors, Aspects, Inner Fire ...) could stop being tracked after a fight when your spells
   changed during it. Spell changes in combat are now picked up once the fight is over.
 - Fixed: after logging in during the sleeping bag's cooldown, its bar could show a time of over a thousand hours.

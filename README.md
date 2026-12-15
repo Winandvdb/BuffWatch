@@ -35,7 +35,7 @@ its bar, click + on ready checks (also whispers by itself when a ready check sta
 minute), or Off. `/bsent whisper <text>` changes the text (`%s` = the buffs).
 
 **Alt+Right-click a bar to hide it**: that group is no longer tracked (When to track: Off). `/bsent undo` brings the
-last one back, or turn it on again in the Buff list.
+last one back, or turn it on again in the Buff list (or the Cooldowns page).
 
 **Tarnished Undermine Real**: a warning when a loot window closes with a Real still in it (bags full?), and a
 reminder 15 seconds after you kill a boss that can drop one if you haven't looted its corpse yet ("Loot Baron
@@ -43,26 +43,32 @@ Rivendare: it can drop a Tarnished Undermine Real!"), held until you're out of c
 day: a boss you've had one from today gets no reminder until the daily reset (`/bsent status` lists them). Option
 "Undermine Real loot reminder".
 
-**Transmutes**: alchemists get a warning when a transmute is off cooldown again ("Transmute: Arcanite is off
-cooldown"), at login and while playing (held during combat). A bar ("Transmute: Arcanite - ready") stays in
-the frame until you transmute again. Click it (out of combat) to open the transmute in Alchemy, and again to make it. Each transmute is remembered per character once you
-cast it, and its cooldown keeps running while you're offline. Option "Transmute ready warning" (for the long cooldown
-that Arcanite, the elemental transmutes, Refined Scale of Onyxia and Legionite share): All long-cooldown transmutes,
-Only Transmute: Arcanite, or Off. Iron to Gold and Mithril to Truesilver have a one-hour cooldown of their own each,
-tracked separately with option "One-hour transmute warning" (`/bsent transmutes hour`). `/bsent transmutes` shows the timers.
+**Cooldowns**: a warning when one of your cooldowns is over again ("Transmute: Arcanite off cooldown"), at login
+and while playing (held during combat), and a bar that stays until you use it again. Click the bar (out of combat)
+to make it: a recipe opens in its profession (click again to make it), an item is used, a spell cast. Tracked:
+- the alchemy **transmutes** on the long shared cooldown (Arcanite, the elemental transmutes, Refined Scale of
+  Onyxia, Legionite): one bar for all of them,
+- the **one-hour transmutes** (Iron to Gold, Mithril to Truesilver), each with its own timer,
+- **Mooncloth** (Tailoring, 4 days), the **Salt Shaker** (Leatherworking 250, 3 days) and **Dedicated Study** (the
+  Legacy talent, 23 hours).
 
-**Other profession cooldowns**: the same warning and bar when Mooncloth (Tailoring, 4 days), the Salt Shaker
-(Leatherworking, 3 days) or Dedicated Study (the Legacy talent, 23 hours) is off cooldown again, each with its own
-timer. Click the bar (out of combat) to open Mooncloth in Tailoring (again to make it), use the Salt Shaker, or cast
-Dedicated Study. Option "Other profession cooldown warning" (`/bsent transmutes other`).
+Only your own count (used once, seen in your profession window, or known as a spell), and each is remembered per
+character: its cooldown keeps running while you're offline. `/bsent cooldowns` shows the timers. Cooldowns are set up
+like the buffs: each group has its own **When to track** on the **Cooldowns** page, a tick per cooldown (untick the
+transmutes you don't want named), and Alt+Right-click on its bar turns it off. To add a cooldown, add it to
+`ns.COOLDOWNS` in `Data.lua`.
 
 ## Install
 Copy the `BuffSentinel` folder to `World of Warcraft\_forever_\Interface\AddOns\` and restart the game.
 Rogues: disable PoisonWatch, Buff Sentinel leaves poisons to it while it's enabled.
 
 ## Settings
-Esc > Options > AddOns > Buff Sentinel. The **Buff list** page sets, per buff group, when it's tracked (while leveling,
-dungeons & raids, outside them, always ...) and which buffs count. Move the bars in Edit Mode or with `/bsent unlock`.
+Esc > Options > AddOns > Buff Sentinel. The main page has the general settings in sections: **Warnings** (how you're
+warned), **Checks** (when Buff Sentinel looks for what's missing), **Bars**, **Frame**, and **Group and loot**
+(whispers, the Undermine Real reminder). What's tracked is on two pages set up the same way: the **Buff list**
+(buff groups) and **Cooldowns** (cooldown groups). Each group has its own **When to track** (while leveling,
+dungeons & raids, outside them, always, off ...) and a tick for each buff or cooldown in it. Move the bars in Edit
+Mode or with `/bsent unlock`.
 
 ## Commands
 | Command | |
@@ -75,7 +81,7 @@ dungeons & raids, outside them, always ...) and which buffs count. Move the bars
 | `/bsent here <group>` | only track a group in the dungeon you're in (again to undo) |
 | `/bsent castlog` | for 2 minutes, print casts, buffs, resting and the sleeping bag (debugging the sleep timer) |
 | `/bsent undo` | track the group you last hid with Alt+Right-click again |
-| `/bsent transmutes [all/arcanite/off/hour/other/show/forget]` | profession cooldowns (also `/bsent cds`), or set the warnings |
+| `/bsent cooldowns [forget]` | your cooldowns and when they're ready (also `/bsent cds`), or forget them |
 | `/bsent whisper [click/readycheck/off/reset/<text>]` | when to whisper for buffs, or the whisper text |
 | `/bsent lock` / `unlock` / `reset` | frame and settings |
 
@@ -83,14 +89,14 @@ dungeons & raids, outside them, always ...) and which buffs count. Move the bars
 | File | What's in it |
 | --- | --- |
 | `Util.lua` | helpers every file uses: secret-safe reads, cooldowns, items, spells |
-| `Data.lua` | the buff groups (`ns.CATEGORIES`) and when each is tracked |
+| `Data.lua` | the buff groups (`ns.CATEGORIES`), the cooldown groups (`ns.COOLDOWNS`) and when each is tracked |
 | `Weapons.lua` | weapon enchants and poisons (API, else the tooltip) |
 | `Whispers.lua` | who in your group gives which buff, and whispering them |
 | `Sleep.lua` | the sleeping bag: its buff, the sleep timer, `/bsent castlog` |
 | `Scan.lua` | which groups apply to you, and reading your buffs |
 | `Bars.lua` | the frame, the bars and their click buttons |
 | `Core.lua` | settings, what's on here, warnings, lost on death, the list of bars, events |
-| `ProfCooldowns.lua` | transmutes and the other profession cooldowns, one record each |
+| `ProfCooldowns.lua` | the cooldown groups: timers, warnings, bars and making a recipe from its bar |
 | `Reals.lua` | Tarnished Undermine Reals |
 | `Options.lua`, `EditMode.lua` | the options panel, `/bsent`, Edit Mode |
 

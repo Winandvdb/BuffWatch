@@ -1,11 +1,11 @@
 -- Buff Sentinel: options panel (Esc > Options > AddOns > Buff Sentinel), its Buff list
--- page, and /bsent.
+-- and Cooldowns pages, and /bsent.
 local _, ns = ...
 local Print = ns.Print
 
 local settingObjs = {}  -- key -> Settings setting, so slash commands stay in sync
-local buffSettings = {} -- the Buff list's per-buff checkboxes (reset ticks them all again)
-local mainCategory
+local buffSettings = {} -- the per-buff / per-cooldown checkboxes (reset ticks them all again)
+local mainCategory, mainLayout
 local category, layout  -- the page the helpers below add to
 
 local function OnSettingChanged()
@@ -37,14 +37,6 @@ local function GetModeOptions()
     return container:GetData()
 end
 
-local function GetTransmuteOptions()
-    local container = Settings.CreateControlTextContainer()
-    container:Add("all", "All long-cooldown transmutes")
-    container:Add("arcanite", "Only Transmute: Arcanite")
-    container:Add("off", "Off")
-    return container:GetData()
-end
-
 local function GetWhisperOptions()
     local container = Settings.CreateControlTextContainer()
     container:Add("click", "When you click its bar")
@@ -59,8 +51,9 @@ local function AddHeader(text)
     end
 end
 
--- One checkbox per buff name: ticked = it counts for its group (the default).
-local function AddBuffCheckbox(cat, name)
+-- One checkbox per name in a group: ticked = it counts (the default).
+-- A buff group: the buff counts for it. A cooldown group: that cooldown warns.
+local function AddNameCheckbox(cat, name)
     local key = ns.NameKey(cat, name)
     local var = "BuffSentinel_buff_" .. (key:gsub("[^%w]", "_"))
     local setting = Settings.RegisterAddOnSetting(category, var, key, ns.db.buffOn, "boolean", name, true)
@@ -68,34 +61,52 @@ local function AddBuffCheckbox(cat, name)
         ns.RebuildTracked()
         ns.Update()
     end)
-    Settings.CreateCheckbox(category, setting,
-        string.format("Counts for %s. Untick it to ignore this buff (for example to require one particular elixir).", cat.label))
+    local tip = cat.spells
+        and string.format("Warn, and show a bar, when %s is ready. Untick it to leave it out.", name)
+        or string.format("Counts for %s. Untick it to ignore this buff (for example to require one particular elixir).", cat.label)
+    Settings.CreateCheckbox(category, setting, tip)
     buffSettings[#buffSettings + 1] = setting
 end
 
--- The Buff list: every group for your class, when to track it, and which of its buffs count.
-local function BuildBuffList()
+-- A list page: every group for your class (buff groups or cooldown groups,
+-- set up the same way), when to track it, and a tick for each of its names.
+local function BuildGroupList(groups)
     local _, class = UnitClass("player")
-    for _, cat in ipairs(ns.CATEGORIES) do
+    for _, cat in ipairs(groups) do
         if ns.CategoryForClass(cat, class) then
             AddHeader(cat.label)
             local tip = cat.tip or cat.label
             if cat.self then tip = tip .. "\n\nOnly tracked once you know the spell." end
             if cat.items then tip = tip .. "\n\nOnly tracked while you carry the item." end
+            if cat.spells then
+                tip = tip .. "\n\nWarns when it's off cooldown (checked every 10 seconds and at login, held during combat); the bar stays until you use it again. Only your own count: used once, seen in your profession window, or known as a spell. Timers are kept per character and keep running while you're offline. /bsent cooldowns shows them."
+            end
             Settings.CreateDropdown(category, Register("mode_" .. cat.key, "string", "When to track"), GetModeOptions, tip)
             local names = ns.CategoryNames(cat, class)
             if not cat.noPicker and #names > 1 then
-                for _, name in ipairs(names) do AddBuffCheckbox(cat, name) end
+                for _, name in ipairs(names) do AddNameCheckbox(cat, name) end
             end
         end
     end
 end
 
+-- A page of its own under Buff Sentinel (or a section below, if this client has no sub-pages).
+local function AddPage(title, build)
+    if Settings.RegisterVerticalLayoutSubcategory then
+        local sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(mainCategory, title)
+        if sub then category, layout = sub, subLayout end
+    end
+    if category == mainCategory then AddHeader(title) end
+    build()
+    category, layout = mainCategory, mainLayout
+end
+
 function ns.CreateOptions()
     if mainCategory or not (Settings and Settings.RegisterVerticalLayoutCategory) then return end
     local ok, err = pcall(function()
-        mainCategory, layout = Settings.RegisterVerticalLayoutCategory("Buff Sentinel")
-        category = mainCategory
+        mainCategory, mainLayout = Settings.RegisterVerticalLayoutCategory("Buff Sentinel")
+        category, layout = mainCategory, mainLayout
+
         AddHeader("Warnings")
         AddSlider("warnMin", "Warn before it runs out",
             "Warn, and show the bar, when a buff has less than this many minutes left.",
@@ -103,48 +114,43 @@ function ns.CreateOptions()
         AddSlider("chargeWarn", "Poison charge warning",
             "Warn when a rogue poison has fewer than this many charges left.",
             1, 100, 1, function(v) return string.format("%d", v) end)
-        AddCheckbox("sound", "Warning sound", "Play a sound with each warning.")
         AddCheckbox("raidWarning", "Center-screen warning", "Show warnings as big text in the middle of the screen.")
         AddCheckbox("chat", "Chat warning", "Also print warnings in the chat window.")
+        AddCheckbox("sound", "Warning sound", "Play a sound with each warning.")
+
+        AddHeader("Checks")
+        AddCheckbox("instanceCheck", "Check when entering a dungeon or raid", "List what's missing a few seconds after you zone in.")
+        AddCheckbox("readyCheck", "Check on ready checks", "List what's missing, and what runs out within 10 minutes, when a ready check starts.")
         AddCheckbox("combatCheck", "Check when entering combat",
             "Entering combat: warn about a missing weapon poison/enchant, and inside dungeons and raids about missing buffs (at most once a minute).")
         AddCheckbox("quietInCombat", "Hold warnings during combat",
             "During a fight, 'running out' and 'worn off' warnings wait, and buff bars are hidden (weapon poison / enchant bars stay). A second after combat ends you get one warning with what still matters, for example 'After combat: Well Fed has worn off, Blessing of Might: 1:30 left'.")
-        AddCheckbox("instanceCheck", "Check when entering a dungeon or raid", "List what's missing a few seconds after you zone in.")
-        AddCheckbox("readyCheck", "Check on ready checks", "List what's missing, and what runs out within 10 minutes, when a ready check starts.")
-        Settings.CreateDropdown(category, Register("whisperMode", "string", "Whisper for missing buffs"), GetWhisperOptions,
-            "Ask the priest, druid, mage or paladin in your group for Fortitude, Mark of the Wild, Arcane Intellect or a blessing you're missing (or that's running low).\n\nWhen you click its bar: out of combat, click the bar to whisper them (needs 'Click a bar to fix it').\nClick + on ready checks: also whisper them by itself when a ready check starts, for what's missing or runs out within 10 minutes (the same person at most once a minute).\n\nEveryone of that class in your group is whispered, in one message per person. Change the text with /bsent whisper <text> (%s = the buffs).")
-        AddCheckbox("realWarn", "Undermine Real loot reminder",
-            "Don't leave a Tarnished Undermine Real behind: warn when a loot window closes with a Real still in it (bags full?), and 15 seconds after you kill a boss that can drop one (Sunken Temple, Blackrock Depths and Spire, Scholomance, Stratholme) if you haven't looted it yet. The reminder waits until you're out of combat.\n\nYou get one Real per boss per day: a boss you've had one from today gets no reminder until the daily reset. /bsent status lists them.")
-        Settings.CreateDropdown(category, Register("transmuteWarn", "string", "Transmute ready warning"), GetTransmuteOptions,
-            "Warn when the long alchemy transmute cooldown is over (Arcanite, the elemental transmutes, Refined Scale of Onyxia and Legionite share it), checked every 10 seconds and at login, held during combat. A bar stays in the frame until you transmute again. Each transmute is remembered per character once you cast it, and its cooldown keeps running while you're offline. /bsent transmutes shows the timers.\n\nIron to Gold and Mithril to Truesilver have a one-hour cooldown of their own: see the next option.")
-        AddCheckbox("transmuteHourWarn", "One-hour transmute warning",
-            "Warn, and show a bar, when Transmute: Iron to Gold or Mithril to Truesilver is off its one-hour cooldown again. Each has its own timer, separate from the long transmute cooldown. /bsent transmutes hour toggles it.")
-        AddCheckbox("profCdWarn", "Other profession cooldown warning",
-            "Warn, and show a bar, when Mooncloth (Tailoring), the Salt Shaker (Leatherworking) or Dedicated Study (the Legacy talent) is off cooldown again. Each has its own timer, kept per character while you're offline too. Click the bar (out of combat) to open Mooncloth in Tailoring (again to make it), use the Salt Shaker, or cast Dedicated Study. /bsent transmutes other toggles it.")
 
-        AddHeader("Display")
+        AddHeader("Bars")
         AddCheckbox("onlyWhenNeeded", "Only show when needed",
-            "Hide the bars of buffs that are fine. A bar appears when a buff is missing or below the warning time. While this panel is open, or the frame is unlocked, all bars are shown.")
+            "Hide the bars of buffs that are fine. A bar appears when a buff is missing or below the warning time, or a cooldown is ready. While this panel is open, or the frame is unlocked, all bars are shown.")
         AddCheckbox("showMissing", "Show missing buffs", "Show a red bar for each tracked buff you don't have.")
         AddCheckbox("clickable", "Click a bar to fix it",
-            "Out of combat, click a bar to fix it when it's clear what to do: cast your own buff on yourself (armors, Inner Fire, Aspects, tracking, your class's blessing, Fortitude ...), use the sleeping bag or Elemental Attractor / Arcane Censer, equip the Argent Dawn Commission, or put the poison or oil that was on a weapon back on (if it's in your bags). A ready transmute or Mooncloth bar opens it in its profession; click again to make it. A ready Salt Shaker or Dedicated Study bar uses or casts it. Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable (Buff Sentinel can't know which one you want). During combat bars can't be clicked.")
+            "Out of combat, click a bar to fix it when it's clear what to do: cast your own buff on yourself (armors, Inner Fire, Aspects, tracking, your class's blessing, Fortitude ...), use the sleeping bag or Elemental Attractor / Arcane Censer, equip the Argent Dawn Commission, or put the poison or oil that was on a weapon back on (if it's in your bags). A ready cooldown's bar makes it: a recipe (a transmute, Mooncloth) opens in its profession, click again to make it; an item is used, a spell cast. Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable (Buff Sentinel can't know which one you want). During combat bars can't be clicked.\n\nAlt+Right-click any bar to stop tracking its group (/bsent undo brings it back).")
         AddCheckbox("sleepTimer", "Sleeping bag timer",
             "While you sleep in the Cozy Sleeping Bag: how long you've slept, your stacks and a countdown to the next stack. The countdown learns the time between stacks from what it sees (shows 'learning' until then). At 3/3 stacks it shows how long Well-Rested lasts, as sleeping now refreshes it. Getting up (no longer resting) or combat ends the timer.")
+
+        AddHeader("Frame")
         AddCheckbox("locked", "Lock frame", "Unlock to drag the frame somewhere else (all bars are shown while unlocked).")
         AddSlider("scale", "Scale", "Size of the frame.", 0.5, 2, 0.05,
             function(v) return string.format("%d%%", v * 100 + 0.5) end)
         AddSlider("width", "Width", "Width of the frame in pixels.", 140, 400, 10,
             function(v) return string.format("%d px", v) end)
 
-        -- the Buff list on its own page (or below, if this client has no sub-pages)
-        if Settings.RegisterVerticalLayoutSubcategory then
-            local sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(mainCategory, "Buff list")
-            if sub then category, layout = sub, subLayout end
-        end
-        if category == mainCategory then AddHeader("Buff list") end
-        BuildBuffList()
-        category = mainCategory
+        AddHeader("Group and loot")
+        Settings.CreateDropdown(category, Register("whisperMode", "string", "Whisper for missing buffs"), GetWhisperOptions,
+            "Ask the priest, druid, mage or paladin in your group for Fortitude, Mark of the Wild, Arcane Intellect or a blessing you're missing (or that's running low).\n\nWhen you click its bar: out of combat, click the bar to whisper them (needs 'Click a bar to fix it').\nClick + on ready checks: also whisper them by itself when a ready check starts, for what's missing or runs out within 10 minutes (the same person at most once a minute).\n\nEveryone of that class in your group is whispered, in one message per person. Change the text with /bsent whisper <text> (%s = the buffs).")
+        AddCheckbox("realWarn", "Undermine Real loot reminder",
+            "Don't leave a Tarnished Undermine Real behind: warn when a loot window closes with a Real still in it (bags full?), and 15 seconds after you kill a boss that can drop one (Sunken Temple, Blackrock Depths and Spire, Scholomance, Stratholme) if you haven't looted it yet. The reminder waits until you're out of combat.\n\nYou get one Real per boss per day: a boss you've had one from today gets no reminder until the daily reset. /bsent status lists them.")
+
+        -- what's tracked: buffs and cooldowns, each on its own page, set up the same way
+        AddPage("Buff list", function() BuildGroupList(ns.CATEGORIES) end)
+        AddPage("Cooldowns", function() BuildGroupList(ns.COOLDOWNS) end)
 
         Settings.RegisterAddOnCategory(mainCategory)
     end)
@@ -195,10 +201,10 @@ local function ShowHelp()
     print("  /bsent remove <group> <buff name or spell ID> - undo that")
     print("     groups: " .. GroupKeys())
     print("  /bsent here <group>    - only track that group in the dungeon/raid you're in (again to undo)")
-    print("  /bsent undo            - track the group you last hid (Alt+Right-click on a bar hides a group)")
+    print("  /bsent undo            - track the group you last hid (Alt+Right-click on a bar hides its group)")
     print("  /bsent sleepreset      - forget the learned sleeping bag stack timings")
     print("  /bsent castlog         - for 2 min, print casts, buffs, resting and the bag (to debug the sleep timer)")
-    print("  /bsent transmutes      - transmute and other profession cooldowns; add all | arcanite | off to set the transmute warning, hour to toggle the one-hour ones, other for Mooncloth / Salt Shaker / Dedicated Study, show to unhide, forget to clear")
+    print("  /bsent cooldowns       - your cooldowns (transmutes, Mooncloth ...) and when they're ready; add forget to clear them")
     print("  /bsent whisper         - the whisper asking for buffs; add click | readycheck | off to set when, or a new text (%s = the buffs), or reset")
     print("  /bsent weapons       - what the game reports for your weapon enchants")
     print("  /bsent reset           - reset position and settings (added buff names are kept)")
@@ -264,26 +270,10 @@ SlashCmdList.BUFFSENTINEL = function(msg)
     elseif cmd == "sleepreset" then
         ns.g.sleepFirst, ns.g.sleepInterval = nil, nil
         Print("sleeping bag timings forgotten; they are learned again on your next sleep.")
-    elseif cmd == "transmutes" or cmd == "transmute" or cmd == "tm" or cmd == "cds" or cmd == "cooldowns" then
-        local arg = rest:lower()
-        if arg == "all" or arg == "arcanite" or arg == "off" then
-            SetOption("transmuteWarn", arg)
-            Print("transmute warning: " .. arg .. ".")
-        elseif arg == "hour" or arg == "hourly" then
-            local on = ns.db.transmuteHourWarn == false
-            SetOption("transmuteHourWarn", on)
-            Print("one-hour transmute warning (Iron to Gold, Mithril to Truesilver): " .. (on and "on" or "off") .. ".")
-        elseif arg == "other" then
-            local on = ns.db.profCdWarn == false
-            SetOption("profCdWarn", on)
-            Print("other profession cooldown warning (Mooncloth, Salt Shaker, Dedicated Study): " .. (on and "on" or "off") .. ".")
-        elseif arg == "show" then
-            ns.ProfCooldowns.ShowAll()
-            ns.Update()
-            Print("every hidden transmute is shown again.")
-        elseif arg == "forget" then
+    elseif cmd == "cooldowns" or cmd == "cds" or cmd == "cd" or cmd == "transmutes" or cmd == "transmute" or cmd == "tm" then
+        if rest:lower() == "forget" then
             ns.ProfCooldowns.Forget()
-            Print("remembered transmutes forgotten on this character.")
+            Print("remembered cooldowns forgotten on this character.")
         else
             ns.ProfCooldowns.Report()
         end
