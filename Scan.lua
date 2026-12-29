@@ -151,6 +151,23 @@ end
 ---------------------------------------------------------------------------
 -- Reading your buffs
 ---------------------------------------------------------------------------
+local meal -- a meal you cast that gives Well Fed { at, seen (its Food / Drink buff was seen) }
+
+-- a spell you cast (UNIT_SPELLCAST_SUCCEEDED / _CHANNEL_START): a meal?
+function Scan.OnCast(spellID)
+    local id = Num(spellID)
+    if not id then return end
+    local name = ns.SpellName(id)
+    for _, m in ipairs(ns.MEAL_SPELLS) do
+        if id == m or (name and name == ns.SpellName(m)) then
+            meal = { at = GetTime() }
+            ns.eatStart, ns.eatFed = meal.at, false
+            scanDirty = true
+            return
+        end
+    end
+end
+
 local function ScanAuras(now)
     local found, complete = {}, true
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return found, false end
@@ -158,6 +175,8 @@ local function ScanAuras(now)
     local candidates
     local seenAny = false
     local eatAura -- the buff you have while eating, if any
+    local drinking = false
+    local inBag = false -- the "Resting" buff: lying in the sleeping bag
     for i = 1, 40 do
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
         if not ok then complete = false break end -- (a read that fails is not "no more buffs")
@@ -166,9 +185,12 @@ local function ScanAuras(now)
         local name = Readable(a.name) and type(a.name) == "string" and a.name or nil
         local id = Num(a.spellId)
         if not name and not id then complete = false end
-        local key = KeyFor(name, id)
+        local isRest = id == ns.RESTING_SPELL
+        if isRest then inBag = true end -- (not the bag's own buff: never counted or learned as it)
+        local key = not isRest and KeyFor(name, id) or nil
         local kcat = key and ns.CATEGORY_BY_KEY[key]
         if name and ns.EATING_NAMES[name:lower()] then eatAura = a end
+        if name and name:lower() == ns.DRINKING_NAME then drinking = true end
         if kcat and kcat.minDuration then
             -- too short to be the real thing (the eating buff before Well Fed): skip it
             local d = Num(a.duration)
@@ -188,7 +210,7 @@ local function ScanAuras(now)
                 found[key] = { rem = rem, exp = exp, dur = dur, name = name,
                                icon = Readable(a.icon) and a.icon or nil, stacks = Num(a.applications) }
             end
-        elseif name and snapshot and not snapshot[name] and not anyName[name:lower()] then
+        elseif name and not isRest and snapshot and not snapshot[name] and not anyName[name:lower()] then
             -- a new, longer buff right after using the bag, not cast by someone
             -- else and not one of our known buffs: maybe the bag's own buff
             local dur = Num(a.duration)
@@ -200,14 +222,23 @@ local function ScanAuras(now)
             end
         end
     end
+    -- A meal you cast lasts until its Food / Drink buff goes (or a while, if that's never seen)
+    if meal then
+        if eatAura or drinking then
+            meal.seen = true
+        elseif (complete and meal.seen) or now - meal.at > 30 then
+            meal = nil
+        end
+    end
     -- Eating: remember when it started (the eating buff's own start, else now)
     if eatAura then
-        if not ns.eatStart then
-            local e, d = Num(eatAura.expirationTime), Num(eatAura.duration)
-            ns.eatStart = (e and d and e > 0 and d > 0) and (e - d) or now
+        local e, d = Num(eatAura.expirationTime), Num(eatAura.duration)
+        local start = (e and d and e > 0 and d > 0) and (e - d) or nil
+        if not ns.eatStart or (start and start > ns.eatStart + 1) then -- (later: the next meal, begun during this one)
+            ns.eatStart, ns.eatFed = start or now, false
         end
-    elseif complete then
-        ns.eatStart = nil
+    elseif complete and not meal then
+        ns.eatStart, ns.eatFed = nil, false
     end
     -- In combat the game can hide your buffs from addons entirely: an empty list
     -- then means "can't see", not "no buffs". (Out of combat it's believed.)
@@ -233,6 +264,7 @@ local function ScanAuras(now)
                     -- "Mana Regeneration" is food, not Mageblood): not this one
                     local aid = ok and type(a) == "table" and Num(a.spellId)
                     if aid and idToCat[aid] and idToCat[aid] ~= cat.key then a = nil end
+                    if aid == ns.RESTING_SPELL then a = nil end
                     if ok and type(a) == "table" then
                         local exp, dur = Num(a.expirationTime), Num(a.duration)
                         local rem
@@ -248,7 +280,7 @@ local function ScanAuras(now)
         end
     end
     Sleep.LearnBuff(candidates, found.sleep ~= nil)
-    return found, complete
+    return found, complete, inBag
 end
 
 -- Names of the minimap tracking types that are on (lower case). Tries the
@@ -301,7 +333,8 @@ local function AddTracking(found)
 end
 
 local function UpdateBuffState(now)
-    local found, complete = ScanAuras(now)
+    local found, complete, inBag = ScanAuras(now)
+    if inBag or complete then Sleep.OnInBag(inBag or false, now, scannedOnce) end
     -- blind: the game hid (some of) your buffs this time (combat). Buffs seen
     -- before stay up until their known end; nothing new is reported missing.
     ns.blind = not complete
@@ -311,10 +344,11 @@ local function UpdateBuffState(now)
             local s, f = state[cat.key], found[cat.key]
             if f then
                 local wasHas, prevStacks = s.has, (s.has and s.stacks) or 0
-                if cat.key == "food" and not wasHas and ns.eatStart and scannedOnce then
-                    -- Well Fed just arrived while eating: learn how long that takes
-                    local v = now - ns.eatStart
-                    if v >= 3 and v <= 60 then ns.g.eatDelay = ns.Average(ns.g.eatDelay, v) end
+                -- (its end time moved up: the buff was renewed)
+                local renewed = wasHas and f.exp and s.expires and f.exp > s.expires + 1 or false
+                if cat.key == "food" and (not wasHas or renewed) and ns.eatStart and not ns.eatFed and scannedOnce then
+                    -- Well Fed just arrived (or was renewed) while eating: this meal is done
+                    ns.eatFed = true
                 end
                 s.has = true
                 if f.exp == 0 then
@@ -333,10 +367,10 @@ local function UpdateBuffState(now)
                     ns.db.lastBuff[cat.key] = f.name
                 end
                 if f.stacks then s.stacks = f.stacks end
-                if cat.key == "sleep" then Sleep.OnBuff(f, wasHas, prevStacks, now, scannedOnce) end
+                if cat.key == "sleep" then Sleep.OnBuff(f, wasHas, prevStacks, renewed, now, scannedOnce) end
             elseif complete or not s.has or (s.expires and s.expires <= now) then
                 s.has, s.expires, s.permanent, s.stacks = false, nil, nil, nil
-                if cat.key == "sleep" then Sleep.Stop() end
+                if cat.key == "sleep" then Sleep.OnNoBuff() end
             end
         end
     end

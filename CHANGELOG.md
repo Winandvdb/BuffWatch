@@ -1,5 +1,15 @@
 # Buff Sentinel
 
+## 1.5.4
+- Fixed: the sleeping bag timer counted down far too long. A stack always takes a minute, so that's what it now
+  counts, from when you lie down. At 3/3 stacks it counts down to the refresh (at most a minute) instead of showing
+  Well-Rested's whole time, then says "done". The timings are no longer learned, so `/bsent sleepreset` is gone.
+- Fixed: the "Resting" buff you have while in the bag could be mistaken for the bag's own buff, hiding your stacks.
+- Fixed: the eating timer now also shows while you still have Well Fed, until it's renewed. It always counts 10
+  seconds; the time is no longer learned.
+- Fixed: the eating timer didn't start for Forever's drinks that give Well Fed. It now starts from the meal's own cast
+  (Nutritious Food / Nutritious Drink), so it no longer depends on which buff you see while eating.
+
 ## 1.5.3
 - More cooldowns: a warning and a bar when Mooncloth (Tailoring), the Salt Shaker (Leatherworking) or Dedicated
   Study (the Legacy talent) is off cooldown again, each with its own timer. Click the bar to open Mooncloth in

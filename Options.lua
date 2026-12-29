@@ -133,7 +133,7 @@ function ns.CreateOptions()
         AddCheckbox("clickable", "Click a bar to fix it",
             "Out of combat, click a bar to fix it when it's clear what to do: cast your own buff on yourself (armors, Inner Fire, Aspects, tracking, your class's blessing, Fortitude ...), use the sleeping bag or Elemental Attractor / Arcane Censer, equip the Argent Dawn Commission, or put the poison or oil that was on a weapon back on (if it's in your bags). A ready cooldown's bar makes it: a recipe (a transmute, Mooncloth) opens in its profession, click again to make it; an item is used, a spell cast. Hover a bar to see what a click does. Food, flasks and elixirs aren't clickable (Buff Sentinel can't know which one you want). During combat bars can't be clicked.\n\nAlt+Right-click any bar to stop tracking its group (/bsent undo brings it back).")
         AddCheckbox("sleepTimer", "Sleeping bag timer",
-            "While you sleep in the Cozy Sleeping Bag: how long you've slept, your stacks and a countdown to the next stack. The countdown learns the time between stacks from what it sees (shows 'learning' until then). At 3/3 stacks it shows how long Well-Rested lasts, as sleeping now refreshes it. Getting up (no longer resting) or combat ends the timer.")
+            "While you sleep in the Cozy Sleeping Bag: how long you've slept, your stacks and a countdown to the next stack. Each stack takes a minute; at 3/3 stacks the countdown is to the refresh of Well-Rested's time, then it says 'done'. Getting up (no longer resting) or combat ends the timer.")
 
         AddHeader("Frame")
         AddCheckbox("locked", "Lock frame", "Unlock to drag the frame somewhere else (all bars are shown while unlocked).")
@@ -202,7 +202,6 @@ local function ShowHelp()
     print("     groups: " .. GroupKeys())
     print("  /bsent here <group>    - only track that group in the dungeon/raid you're in (again to undo)")
     print("  /bsent undo            - track the group you last hid (Alt+Right-click on a bar hides its group)")
-    print("  /bsent sleepreset      - forget the learned sleeping bag stack timings")
     print("  /bsent castlog         - for 2 min, print casts, buffs, resting and the bag (to debug the sleep timer)")
     print("  /bsent cooldowns       - your cooldowns (transmutes, Mooncloth ...) and when they're ready; add forget to clear them")
     print("  /bsent whisper         - the whisper asking for buffs; add click | readycheck | off to set when, or a new text (%s = the buffs), or reset")
@@ -267,9 +266,6 @@ SlashCmdList.BUFFSENTINEL = function(msg)
         if ns.ToggleCastLog() then
             Print("logging for 2 minutes: put the sleeping bag down, lie in it, wait for a stack. /bsent castlog again to stop.")
         end
-    elseif cmd == "sleepreset" then
-        ns.g.sleepFirst, ns.g.sleepInterval = nil, nil
-        Print("sleeping bag timings forgotten; they are learned again on your next sleep.")
     elseif cmd == "cooldowns" or cmd == "cds" or cmd == "cd" or cmd == "transmutes" or cmd == "transmute" or cmd == "tm" then
         if rest:lower() == "forget" then
             ns.ProfCooldowns.Forget()

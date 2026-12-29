@@ -19,9 +19,16 @@ ns.MODES = {
 
 ns.SLEEPING_BAG_ITEM = 211527 -- Cozy Sleeping Bag
 ns.SLEEP_MAX_STACKS = 3        -- Well-Rested's cap (seen in game: at 3, sleeping refreshes its time instead)
+ns.SLEEP_STACK_TIME = 60       -- seconds in the bag per stack, and for the refresh at 3 (user, in game, 29.12.2026; iSealTwist uses it too)
+ns.RESTING_SPELL = 1331671     -- "Resting": on you while you lie in the bag, no time limit (as iSealTwist reads it; Wowhead Forever: a marker aura)
 ns.MAX_LEVEL = 60              -- "leveling" groups switch off at this level
-ns.EAT_DELAY = 10              -- seconds of eating before Well Fed (Classic food tooltips; learned in game)
+ns.EAT_DELAY = 10              -- seconds of eating before Well Fed (Wowhead Forever: Nutritious Food triggers it every 10 s; checked 29.12.2026)
 ns.EATING_NAMES = { ["food"] = true, ["food & drink"] = true } -- the buff while you eat (lower case)
+
+-- Forever's meals (Wowhead Forever, checked 29.12.2026): casting one puts a hidden 10-second buff on you that gives
+-- Well Fed when it ends. What you see is a plain "Food" or "Drink", so the cast (by name, any rank) is the signal.
+ns.MEAL_SPELLS = { 1248395, 1248377, 1249918, 1249906 } -- Nutritious Food, Nutritious Drink
+ns.DRINKING_NAME = "drink" -- the buff while you drink (lower case); alone it never gives Well Fed
 
 local ALL_BUT = function(...)
     local t = { WARRIOR = true, ROGUE = true, HUNTER = true, MAGE = true, WARLOCK = true,

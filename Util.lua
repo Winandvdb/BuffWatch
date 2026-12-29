@@ -52,12 +52,6 @@ function ns.JoinAnd(list)
     return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
 end
 
--- A timing learned in game (sleep stacks, eating): the average with the last one.
-function ns.Average(old, v)
-    if not old then return v end
-    return (old + v) / 2
-end
-
 ---------------------------------------------------------------------------
 -- Cooldowns, as the game reports them (start, duration on the GetTime()
 -- clock). One that started before the client did (a relog mid-cooldown) can

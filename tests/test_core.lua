@@ -159,4 +159,80 @@ test("the eating buff alone isn't Well Fed", function(W)
     W.no(C:bar("Food"), "no missing food: " .. C:barLabels())
 end)
 
+test("eating with Well Fed still up shows the eating bar until it's renewed", function(W)
+    local C = W.new{ class = "WARRIOR", level = 40 }
+    C:buff("Well Fed", { id = 24799, duration = 900, remaining = 400 })
+    C:login()
+    C:advance(1)
+    W.no(C:bar("Eating"), "not eating yet: " .. C:barLabels())
+    C:buff("Food", { id = 1131, duration = 30 })
+    C:advance(4)
+    local b = W.ok(C:bar("Eating"), "eating bar: " .. C:barLabels())
+    W.eq(b.time, "Well Fed in 0:06", "countdown")
+    C:advance(6)
+    C:buff("Well Fed", { id = 24799, duration = 900 }) -- (renewed; the food goes on)
+    C:advance(1)
+    W.no(C:bar("Eating"), "renewed: " .. C:barLabels())
+    C:buff("Food", { id = 1131, duration = 30 }) -- (the next meal, before the first ran out)
+    C:advance(1)
+    W.ok(C:bar("Eating"), "eating again: " .. C:barLabels())
+    C:advance(20)
+    W.no(C:bar("Eating"), "plain food: the bar goes: " .. C:barLabels())
+end)
+
+-- (Forever's meals: a hidden "Nutritious Food" / "Nutritious Drink" gives Well
+-- Fed after 10 s; what you see on yourself is a plain "Food" or "Drink")
+local function raider(W)
+    local C = W.new{ class = "PALADIN", level = 60 }
+    C.instance, C.instanceID, C.instanceName = "raid", 409, "Molten Core"
+    C.spells[1249918] = { name = "Nutritious Drink" }
+    C.spells[1248395] = { name = "Nutritious Food" }
+    C:login()
+    C:advance(1)
+    W.ok(C:bar("Food"), "missing in the raid: " .. C:barLabels())
+    return C
+end
+
+test("a drink that gives Well Fed shows the eating bar in a raid", function(W)
+    local C = raider(W)
+    C:cast(1249918)
+    C:buff("Drink", { id = 1135, duration = 30 })
+    C:advance(4)
+    W.eq(W.ok(C:bar("Eating"), "bars: " .. C:barLabels()).time, "Well Fed in 0:06", "countdown")
+    C:unbuff("Drink")
+    C:advance(1)
+    W.no(C:bar("Eating"), "stood up: " .. C:barLabels())
+    W.ok(C:bar("Food"), "missing again: " .. C:barLabels())
+end)
+
+test("a meal's cast is enough to show the eating bar, until Well Fed comes", function(W)
+    local C = raider(W)
+    C:cast(1248395) -- (no eating buff the addon knows)
+    C:advance(4)
+    W.ok(C:bar("Eating"), "bars: " .. C:barLabels())
+    C:advance(6)
+    C:buff("Well Fed", { id = 1248420, duration = 900 })
+    C:advance(1)
+    W.no(C:bar("Eating"), "fed: " .. C:barLabels())
+end)
+
+test("a plain drink doesn't show the eating bar", function(W)
+    local C = raider(W)
+    C:buff("Drink", { id = 1135, duration = 30 })
+    C:advance(2)
+    W.no(C:bar("Eating"), "bars: " .. C:barLabels())
+end)
+
+-- (a food buff read for a moment while eating, then gone: the meal isn't over)
+test("eating without Well Fed always shows the eating bar", function(W)
+    local C = W.new{ class = "WARRIOR", level = 40 }
+    C:login()
+    C:buff("Food", { id = 1131, duration = 30 })
+    C:buff("Well Fed", { id = 24799, duration = 900 })
+    C:advance(1)
+    C:unbuff("Well Fed")
+    C:advance(1)
+    W.ok(C:bar("Eating"), "bars: " .. C:barLabels())
+end)
+
 return T

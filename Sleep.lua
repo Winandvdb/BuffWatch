@@ -1,13 +1,15 @@
 -- Buff Sentinel: the Cozy Sleeping Bag. Its spell, learning its buff, and the
--- sleep timer: how long you've slept and when Well-Rested's next stack comes
--- (the timings are learned in game). Also /bsent castlog.
+-- sleep timer: how long you've slept and when Well-Rested's next stack (or, at
+-- the cap, its refresh) comes: a minute each. Also /bsent castlog.
 local _, ns = ...
 local Readable, Num, FormatTime = ns.Readable, ns.Num, ns.FormatTime
 
 local Sleep = {}
 ns.Sleep = Sleep
 
-local sleep       -- active sleeping session { start, lastGainAt, gains, resumed }
+local sleep       -- active sleeping session { start, lastGainAt, resumed, done }
+                  -- (done: at the cap with its time renewed, nothing left to wait for)
+local inBag = false -- the "Resting" buff is on you: you're lying in the bag
 local bagSnapshot -- buff names on you when the bag was used (to learn its buff)
 
 local function LoadBagSpell()
@@ -59,70 +61,66 @@ local function BagPlacedRecently(now)
     return placed and now - placed >= 0 and now - placed < 600 or false
 end
 
--- A new stack (or a refresh) of the sleeping bag buff: learn the timings.
-local function OnSleepStack(now)
-    local g = ns.g
-    if not sleep then
-        -- already asleep before a /reload, or the bag wasn't seen being used
-        sleep = { start = now, lastGainAt = now, gains = 1, resumed = true }
-        return
-    end
-    local v
-    if sleep.lastGainAt then
-        v = now - sleep.lastGainAt
-        if v >= 5 and v <= 7200 then g.sleepInterval = ns.Average(g.sleepInterval, v) end
-    elseif not sleep.resumed then
-        v = now - sleep.start
-        if v >= 5 and v <= 7200 then g.sleepFirst = ns.Average(g.sleepFirst, v) end
-    end
+-- A new stack of the sleeping bag buff (full: at the cap now).
+local function OnSleepStack(now, full)
+    -- (no session: already asleep before a /reload, or the bag wasn't seen being used)
+    if not sleep then sleep = { start = now, resumed = true } end
     sleep.lastGainAt = now
-    sleep.gains = sleep.gains + 1
-end
-
--- seconds until the next stack, and the full wait (nil = not learned yet)
-local function SleepNext(now)
-    if not sleep then return nil end
-    local g = ns.g
-    local base, wait
-    if sleep.lastGainAt then
-        base, wait = sleep.lastGainAt, g.sleepInterval or g.sleepFirst
-    else
-        base, wait = sleep.start, g.sleepFirst or g.sleepInterval
-    end
-    if not wait then return nil end
-    return math.max(0, base + wait - now), wait, now - base
+    sleep.done = full
 end
 
 -- The scan found the sleeping bag's buff (f: what it found; wasHas,
--- prevStacks: before this scan; seenBefore: not the first scan).
-function Sleep.OnBuff(f, wasHas, prevStacks, now, seenBefore)
-    local resting = ns.IsResting()
+-- prevStacks: before this scan; renewed: its end time moved up; seenBefore:
+-- not the first scan).
+function Sleep.OnBuff(f, wasHas, prevStacks, renewed, now, seenBefore)
+    local resting = inBag or ns.IsResting()
     if sleep and not resting then
         sleep = nil -- out of a rested area: not sleeping, whatever the buff does
     end
     if not (seenBefore and ns.db.sleepTimer and resting) then return end
+    local full = (f.stacks or 0) >= ns.SLEEP_MAX_STACKS
     if not wasHas and not sleep then
         -- the buff just appeared: you lay down (works even when using
         -- the bag isn't seen, e.g. when it's clicked as a placed object),
         -- but only if the bag was put down just now: after a hearth or
         -- a loading screen the buff list is resent and it looks "new"
-        if BagPlacedRecently(now) then sleep = { start = now, gains = 0 } end
+        if BagPlacedRecently(now) then sleep = { start = now, done = full } end
     elseif (f.stacks or 0) > prevStacks or not wasHas then
         -- (Well-Rested gains stacks while you sleep: the count is the signal;
         -- its timer refreshing with each stack isn't counted twice)
-        OnSleepStack(now)
+        OnSleepStack(now, full)
+    elseif sleep and full and renewed then
+        sleep.done = true -- (no more stacks at the cap: the new end time is the signal)
     end
+end
+
+-- The scan didn't find the bag's buff: not sleeping, unless you're lying in
+-- the bag waiting for the first stack.
+function Sleep.OnNoBuff()
+    if not inBag then sleep = nil end
+end
+
+-- The scan saw (or didn't see) the "Resting" buff: the minute runs from when
+-- it turns up, not from when the bag was put down.
+function Sleep.OnInBag(on, now, seenBefore)
+    if on and not inBag and seenBefore and ns.db.sleepTimer and (sleep or BagPlacedRecently(now)) then
+        sleep = { start = now }
+    elseif inBag and not on then
+        sleep = nil -- you got up
+    end
+    inBag = on
 end
 
 -- You started or stopped resting (PLAYER_UPDATE_RESTING).
 function Sleep.OnRestingChanged()
+    if inBag then return end -- (the "Resting" buff says it better)
     if not ns.IsResting() then
         sleep = nil
     elseif ns.db.sleepTimer and not sleep then
         -- you start resting within 10 minutes of putting the bag down (its
         -- cooldown starts then): that's lying down in it
         if BagPlacedRecently(GetTime()) then
-            sleep = { start = GetTime(), gains = 0 }
+            sleep = { start = GetTime() }
         end
     end
 end
@@ -144,7 +142,7 @@ local function OnBagUsed()
     ns.bagUsedAt = now
     bagSnapshot = CurrentBuffNames()
     if ns.db.sleepTimer then
-        sleep = { start = now, gains = 0 }
+        sleep = { start = now }
     end
     ns.Scan.MarkDirty()
 end
@@ -185,38 +183,29 @@ end
 function Sleep.Entry(now, cat)
     local s = ns.state.sleep
     local stacks = (s.has and s.stacks) or 0
-    local elapsed = now - sleep.start
-    local left, wait, since = SleepNext(now)
-    local max = ns.SLEEP_MAX_STACKS
-    local label = string.format("Sleeping %s", FormatTime(elapsed))
+    local max, wait = ns.SLEEP_MAX_STACKS, ns.SLEEP_STACK_TIME
+    local label = string.format("Sleeping %s", FormatTime(now - sleep.start))
     if stacks > 0 then label = label .. string.format(" - %d/%d stacks", stacks, max) end
     local e = { kind = "sleeping", label = label, icon = ns.ItemIcon(ns.SLEEPING_BAG_ITEM) or cat.icon, sort = 0 }
-    if stacks >= max then
-        -- full: sleeping now only refreshes Well-Rested's time; show that time
-        e.label = label .. " (max)"
-        local rem = ns.Scan.Remaining(s, now)
-        e.timeText = rem and rem ~= math.huge and FormatTime(rem) or ""
-        e.progress = 1
-    elseif left then
-        if since > wait * 1.5 + 30 then
-            e.timeText, e.progress = "next ?", 1 -- overdue: the learned wait may be off
-        else
-            e.timeText = "next " .. FormatTime(left)
-            e.progress = math.min(1, since / math.max(wait, 1))
-            e.anim = { up = true, start = now - since, dur = wait }
-        end
-    else
-        e.timeText, e.progress = "learning", 0
+    if stacks >= max and sleep.done then
+        e.timeText, e.progress = "done", 1 -- all stacks, full time: you can get up
+        return e
     end
+    -- (at the cap the same minute renews Well-Rested's time)
+    local what = stacks >= max and "refresh" or "next"
+    local base = sleep.lastGainAt or sleep.start
+    local left = base + wait - now
+    e.timeText = left > 0 and (what .. " " .. FormatTime(left)) or (what .. " soon")
+    e.progress = math.min(1, (now - base) / wait)
+    e.anim = { up = true, start = base, dur = wait }
     return e
 end
 
 -- the line in /bsent status
 function Sleep.Status(now)
-    local g = ns.g
-    ns.Print(string.format("sleep: %s (resting: %s), first stack after %s, then every %s",
+    ns.Print(string.format("sleep: %s (resting: %s, in the bag: %s), a stack every %s",
         sleep and ("asleep " .. FormatTime(now - sleep.start)) or "not sleeping", tostring(ns.IsResting()),
-        g.sleepFirst and FormatTime(g.sleepFirst) or "?", g.sleepInterval and FormatTime(g.sleepInterval) or "?"))
+        tostring(inBag), FormatTime(ns.SLEEP_STACK_TIME)))
 end
 
 ---------------------------------------------------------------------------

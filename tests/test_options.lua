@@ -5,7 +5,7 @@ local function test(name, fn) T[#T + 1] = { name = name, fn = fn } end
 local COMMANDS = {
     "", "options", "status", "auras", "test", "test", "unlock", "lock", "cooldowns", "transmutes", "cds", "whisper", "whisper readycheck", "whisper Hey, %s please?", "whisper reset",
     "whisper click", "weapons", "here food", "add food Tasty Treat", "remove food Tasty Treat", "undo",
-    "sleepreset", "castlog", "castlog", "cooldowns forget", "reset", "nonsense",
+    "castlog", "castlog", "cooldowns forget", "reset", "nonsense",
 }
 
 test("every slash command runs without an error", function(W)

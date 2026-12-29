@@ -533,15 +533,15 @@ end
 -- Building the list of bars
 ---------------------------------------------------------------------------
 
--- Eating something that may give Well Fed? (Plain food never does: once Well
--- Fed is 5 s overdue, the eating bar gives way to the normal missing bar.)
+-- Eating something that may give (or renew) Well Fed, and it hasn't come yet?
+-- (Plain food never does: once Well Fed is 5 s overdue, the eating bar goes. Without the buff it always shows.)
 local function EatingForWellFed(now)
-    return ns.eatStart ~= nil and now - ns.eatStart <= (g.eatDelay or ns.EAT_DELAY) + 5
+    return ns.eatStart ~= nil and not (ns.eatFed and state.food.has) and now - ns.eatStart <= ns.EAT_DELAY + 5
 end
 
 -- While eating, before Well Fed: how long until it comes.
 local function EatEntry(now, cat)
-    local delay = g.eatDelay or ns.EAT_DELAY
+    local delay = ns.EAT_DELAY
     local since = now - ns.eatStart
     local left = delay - since
     return { kind = "sleeping", label = "Eating", icon = cat.icon, sort = 0,
@@ -597,7 +597,7 @@ local function BuildEntries(now, warnSec, preview)
             if cat.key == "sleep" and Sleep.Active() and db.sleepTimer and db["mode_sleep"] ~= "off" and not dead then
                 entries[#entries + 1] = Sleep.Entry(now, cat)
             end
-            if cat.key == "food" and EatingForWellFed(now) and not s.has and on then
+            if cat.key == "food" and EatingForWellFed(now) and on then -- (also while Well Fed is still up)
                 entries[#entries + 1] = EatEntry(now, cat)
             end
             if on then
@@ -827,6 +827,11 @@ local function InitDB()
     ns.g = g
     g.extra = type(g.extra) == "table" and g.extra or {}
     g.learned = type(g.learned) == "table" and g.learned or {}
+    -- (up to 1.5.3 the time per stack and per meal was learned, and could be wrong)
+    g.sleepFirst, g.sleepInterval, g.eatDelay = nil, nil, nil
+    -- (up to 1.5.3 "Resting", on you while in the bag, could be learned as the bag's buff)
+    if type(g.extra.sleep) == "table" then g.extra.sleep.Resting = nil end
+    g.learned[ns.RESTING_SPELL] = nil
     g.instances = type(g.instances) == "table" and g.instances or {} -- group key -> { [instanceID] = name }
     db.buffOn = type(db.buffOn) == "table" and db.buffOn or {}      -- "group:Name" -> false when unticked (buffs and cooldowns)
     db.scale = math.max(0.5, math.min(2, tonumber(db.scale) or 1))
@@ -947,7 +952,10 @@ local function OnEvent(self, event, arg1, arg2, arg3)
         if arg1 == "player" then W.TooltipChanged() end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_CHANNEL_START" then
         -- (arg1 unit, arg2 cast GUID, arg3 spell ID)
-        if arg1 == "player" then Sleep.OnCast(arg3) end
+        if arg1 == "player" then
+            Sleep.OnCast(arg3)
+            Scan.OnCast(arg3)
+        end
     elseif event == "PLAYER_UPDATE_RESTING" then
         Sleep.OnRestingChanged()
     elseif event == "PLAYER_REGEN_DISABLED" then

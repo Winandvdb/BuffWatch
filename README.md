@@ -5,8 +5,9 @@ that is missing or running low, in the game's own modern HUD style.
 
 ## What it tracks
 - **Leveling** (until you can't gain XP at level 60): the Cozy Sleeping Bag's **Well-Rested** buff, with a sleep timer
-  ("Sleeping 4:12 - 2/3 stacks", counting down to the next stack; at 3/3 it shows how long Well-Rested lasts, as
-  sleeping then refreshes it), and **food** (Well Fed), with an eating timer ("Eating - Well Fed in 0:07").
+  ("Sleeping 4:12 - 2/3 stacks", counting down the minute to the next stack; at 3/3, to the refresh of its
+  time), and **food** (Well Fed), with an eating timer ("Eating - Well Fed in 0:07", also while
+  you renew one that's still up).
 - **Dungeons & raids**: food, flask, elixirs (physical or caster, per class), Zanza, Fortitude, Mark of the Wild,
   Arcane Intellect, paladin blessings and auras (group buffs are only reported missing when that class is in your group).
 - **Unstable Magic**: Magical Awareness from the Elemental Attractor / Arcane Censer, while you carry one.
