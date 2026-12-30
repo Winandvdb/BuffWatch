@@ -533,8 +533,8 @@ end
 -- Building the list of bars
 ---------------------------------------------------------------------------
 
--- Eating something that may give (or renew) Well Fed, and it hasn't come yet?
--- (Plain food never does: once Well Fed is 5 s overdue, the eating bar goes. Without the buff it always shows.)
+-- Eating something that gives (or renews) Well Fed, and it hasn't come yet? (Plain food never starts this, see
+-- Scan.lua. Once Well Fed is 5 s overdue, the eating bar goes.)
 local function EatingForWellFed(now)
     return ns.eatStart ~= nil and not (ns.eatFed and state.food.has) and now - ns.eatStart <= ns.EAT_DELAY + 5
 end

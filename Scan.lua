@@ -151,20 +151,29 @@ end
 ---------------------------------------------------------------------------
 -- Reading your buffs
 ---------------------------------------------------------------------------
-local meal -- a meal you cast that gives Well Fed { at, seen (its Food / Drink buff was seen) }
+local meal -- the meal you're eating that gives Well Fed { at, seen (its Food / Drink buff was seen) }
+
+-- a spell (or its buff) that gives Well Fed? Plain food and drinks don't.
+local function IsMeal(id, name)
+    if id and ns.MEAL_IDS[id] then return true end
+    for _, m in ipairs(ns.MEAL_SPELLS) do
+        if id == m or (name and name == ns.SpellName(m)) then return true end
+    end
+    return false
+end
+
+local function StartMeal(at)
+    meal = { at = at }
+    ns.eatStart, ns.eatFed = at, false
+end
 
 -- a spell you cast (UNIT_SPELLCAST_SUCCEEDED / _CHANNEL_START): a meal?
 function Scan.OnCast(spellID)
     local id = Num(spellID)
     if not id then return end
-    local name = ns.SpellName(id)
-    for _, m in ipairs(ns.MEAL_SPELLS) do
-        if id == m or (name and name == ns.SpellName(m)) then
-            meal = { at = GetTime() }
-            ns.eatStart, ns.eatFed = meal.at, false
-            scanDirty = true
-            return
-        end
+    if IsMeal(id, ns.SpellName(id)) then
+        StartMeal(GetTime())
+        scanDirty = true
     end
 end
 
@@ -174,8 +183,11 @@ local function ScanAuras(now)
     local snapshot = Sleep.Snapshot(now) -- (your buffs when you used the sleeping bag, for 10 minutes)
     local candidates
     local seenAny = false
-    local eatAura -- the buff you have while eating, if any
-    local drinking = false
+    local eating = {} -- the buffs you have while eating or drinking { start, gives (Well Fed) }
+    local function AddEating(a, gives)
+        local e, d = Num(a.expirationTime), Num(a.duration)
+        eating[#eating + 1] = { start = (e and d and e > 0 and d > 0) and (e - d) or nil, gives = gives }
+    end
     local inBag = false -- the "Resting" buff: lying in the sleeping bag
     for i = 1, 40 do
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
@@ -189,13 +201,13 @@ local function ScanAuras(now)
         if isRest then inBag = true end -- (not the bag's own buff: never counted or learned as it)
         local key = not isRest and KeyFor(name, id) or nil
         local kcat = key and ns.CATEGORY_BY_KEY[key]
-        if name and ns.EATING_NAMES[name:lower()] then eatAura = a end
-        if name and name:lower() == ns.DRINKING_NAME then drinking = true end
+        local gives = IsMeal(id, name)
+        if gives or (name and ns.EATING_NAMES[name:lower()]) then AddEating(a, gives) end
         if kcat and kcat.minDuration then
             -- too short to be the real thing (the eating buff before Well Fed): skip it
             local d = Num(a.duration)
             if d and d > 0 and d < kcat.minDuration then
-                if key == "food" then eatAura = a end
+                if key == "food" then AddEating(a, false) end
                 key, kcat = nil, nil
             end
         end
@@ -222,24 +234,21 @@ local function ScanAuras(now)
             end
         end
     end
-    -- A meal you cast lasts until its Food / Drink buff goes (or a while, if that's never seen)
+    -- A meal lasts until its own Food / Drink buff goes (or a while, if that's never seen). Only a buff that
+    -- began with the meal is its own: plain food eaten before or after it doesn't count.
+    local onMeal = false
+    for _, b in ipairs(eating) do
+        if b.gives and (not meal or (b.start and b.start > meal.at + 2)) then StartMeal(b.start or now) end
+        if meal and (not b.start or math.abs(b.start - meal.at) <= 2) then onMeal = true end
+    end
     if meal then
-        if eatAura or drinking then
+        if onMeal then
             meal.seen = true
         elseif (complete and meal.seen) or now - meal.at > 30 then
             meal = nil
         end
     end
-    -- Eating: remember when it started (the eating buff's own start, else now)
-    if eatAura then
-        local e, d = Num(eatAura.expirationTime), Num(eatAura.duration)
-        local start = (e and d and e > 0 and d > 0) and (e - d) or nil
-        if not ns.eatStart or (start and start > ns.eatStart + 1) then -- (later: the next meal, begun during this one)
-            ns.eatStart, ns.eatFed = start or now, false
-        end
-    elseif complete and not meal then
-        ns.eatStart, ns.eatFed = nil, false
-    end
+    if not meal then ns.eatStart, ns.eatFed = nil, false end
     -- In combat the game can hide your buffs from addons entirely: an empty list
     -- then means "can't see", not "no buffs". (Out of combat it's believed.)
     -- Right after a loading screen the list can also still be empty for a moment.

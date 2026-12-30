@@ -1,5 +1,9 @@
 # Buff Sentinel
 
+## 1.5.5
+- Fixed: the eating timer also showed for plain food that doesn't give Well Fed. It now only starts for food and drinks
+  that do.
+
 ## 1.5.4
 - Fixed: the sleeping bag timer counted down far too long. A stack always takes a minute, so that's what it now
   counts, from when you lie down. At 3/3 stacks it counts down to the refresh (at most a minute) instead of showing

@@ -23,12 +23,20 @@ ns.SLEEP_STACK_TIME = 60       -- seconds in the bag per stack, and for the refr
 ns.RESTING_SPELL = 1331671     -- "Resting": on you while you lie in the bag, no time limit (as iSealTwist reads it; Wowhead Forever: a marker aura)
 ns.MAX_LEVEL = 60              -- "leveling" groups switch off at this level
 ns.EAT_DELAY = 10              -- seconds of eating before Well Fed (Wowhead Forever: Nutritious Food triggers it every 10 s; checked 29.12.2026)
-ns.EATING_NAMES = { ["food"] = true, ["food & drink"] = true } -- the buff while you eat (lower case)
+ns.EATING_NAMES = { ["food"] = true, ["food & drink"] = true, ["drink"] = true } -- the buff while you eat or drink (lower case); plain food has it too
 
 -- Forever's meals (Wowhead Forever, checked 29.12.2026): casting one puts a hidden 10-second buff on you that gives
 -- Well Fed when it ends. What you see is a plain "Food" or "Drink", so the cast (by name, any rank) is the signal.
 ns.MEAL_SPELLS = { 1248395, 1248377, 1249918, 1249906 } -- Nutritious Food, Nutritious Drink
-ns.DRINKING_NAME = "drink" -- the buff while you drink (lower case); alone it never gives Well Fed
+-- A few foods give Well Fed from a spell with a plain name, so these count by ID only (Wowhead Forever tooltips,
+-- checked 30.12.2026; other "Food" spells, e.g. 1129, 1131 and 24005, give no Well Fed):
+ns.MEAL_IDS = {
+    [5004] = true,  -- Food: Lollipop, Candy Bar, Chocolate Square, Cactus Apple Surprise, Gingerbread Cookie
+    [10256] = true, -- Food: Clamlette Surprise
+    [21149] = true, -- Egg Nog
+    [24869] = true, -- Food: Bobbing Apple, Winter Veil Cookie
+    [25660] = true, -- Food: Dirge's Kickin' Chimaerok Chops
+}
 
 local ALL_BUT = function(...)
     local t = { WARRIOR = true, ROGUE = true, HUNTER = true, MAGE = true, WARLOCK = true,
